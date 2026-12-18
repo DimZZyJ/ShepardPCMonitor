@@ -23,6 +23,10 @@ textarea{width:100%;height:110px;box-sizing:border-box;background:#1d2430;color:
 button,a.btn{background:#2563a6;color:#fff;border:0;border-radius:6px;padding:10px 14px;
  cursor:pointer;text-decoration:none;font-size:14px}
 button.secondary,a.btn.secondary{background:#394356}
+label.color{display:flex;align-items:center;gap:8px;font-size:14px;color:#91a0b5;
+ background:#394356;border-radius:6px;padding:0 14px;cursor:pointer}
+input[type=color]{width:40px;height:34px;padding:0;border:1px solid #33405a;border-radius:4px;
+ background:none;cursor:pointer}
 </style>
 </head>
 <body>
@@ -31,25 +35,29 @@ button.secondary,a.btn.secondary{background:#394356}
 <textarea id="msg" placeholder="Введите текст и нажмите «Отправить»"></textarea>
 <div class="row">
   <button onclick="send()">Отправить</button>
-  <button class="secondary" onclick="sendCmd('{\"clear\":true}')">Очистить</button>
-  <button class="secondary" onclick="sendCmd('{\"color\":\"#00ff00\"}')">Зелёный</button>
-  <button class="secondary" onclick="sendCmd('{\"color\":\"#ffffff\"}')">Белый</button>
+  <button class="secondary" onclick="sendCmd(JSON.stringify({clear:true}))">Очистить</button>
+  <label class="color">Цвет текста <input type="color" id="color" value="#ffffff"></label>
   <a class="btn secondary" href="/wifi">Wi-Fi</a>
 </div>
 <script>
 const state = document.getElementById('state');
+const msg = document.getElementById('msg');
 const ws = new WebSocket('ws://' + location.hostname + ':81/');
 ws.onopen = () => state.textContent = 'Подключено к ' + location.hostname;
 ws.onclose = () => state.textContent = 'Нет соединения';
 ws.onerror = () => state.textContent = 'Ошибка WebSocket';
 function sendCmd(s){ if (ws.readyState === 1) ws.send(s); }
+document.getElementById('color').addEventListener('change', e => {
+  sendCmd(JSON.stringify({color: e.target.value}));
+  msg.style.color = e.target.value;
+});
 function send(){
-  const text = document.getElementById('msg').value;
+  const text = msg.value;
   if (!text) return;
   sendCmd(JSON.stringify({text: text}));
-  document.getElementById('msg').select();
+  msg.select();
 }
-document.getElementById('msg').addEventListener('keydown', e => {
+msg.addEventListener('keydown', e => {
   if (e.ctrlKey && e.key === 'Enter') send();
 });
 </script>
