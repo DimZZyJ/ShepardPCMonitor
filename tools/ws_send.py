@@ -8,6 +8,9 @@
     py -3 tools/ws_send.py 192.168.1.50 --monitor-config
     py -3 tools/ws_send.py 192.168.1.50 --monitor-values "cpu=42,ram=63"
     py -3 tools/ws_send.py 192.168.1.50 --display
+    py -3 tools/ws_send.py 192.168.1.50 --ui
+    py -3 tools/ws_send.py 192.168.1.50 --ui-reset
+    py -3 tools/ws_send.py 192.168.1.50 --raw '{\"mode\":\"ui\",\"ui\":{\"layout\":{\"columns\":2}}}'
 """
 
 import argparse
@@ -22,6 +25,14 @@ DEMO_METRICS = [
     {"key": "uptime", "label": "Uptime", "unit": "ч", "color": "#ffcc00", "decimals": 1, "max": 168, "enabled": True},
 ]
 
+# Демонстрационная кастомизация: тёмно-синяя тема, 2 колонки, свой заголовок.
+DEMO_UI = {
+    "theme": {"bg": "#04101e", "panel": "#0a2038", "text": "#e8f4ff", "accent": "#4fd6ff"},
+    "layout": {"columns": 2, "rowStyle": "bar"},
+    "header": {"enabled": True, "title": "Shepard PC", "showIp": True, "showClients": True},
+    "display": {"fg": "#e8f4ff", "scale": 1},
+}
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Send text to ESP32 TFT display")
@@ -34,10 +45,19 @@ def main() -> None:
     parser.add_argument("--monitor-config", action="store_true", help="включить демо-конфигурацию монитора")
     parser.add_argument("--monitor-values", help='значения, например "cpu=42,ram=63"')
     parser.add_argument("--display", action="store_true", help="вернуться в текстовый режим")
+    parser.add_argument("--ui", action="store_true", help="отправить демо-кастомизацию интерфейса")
+    parser.add_argument("--ui-reset", action="store_true", help="сбросить кастомизацию к заводской")
+    parser.add_argument("--raw", help="готовый JSON-кадр без изменений (для команд ui/sprite)")
     args = parser.parse_args()
 
     payload = {}
-    if args.monitor_config:
+    if args.raw:
+        payload = json.loads(args.raw)
+    elif args.ui:
+        payload = {"mode": "ui", "ui": DEMO_UI}
+    elif args.ui_reset:
+        payload = {"mode": "ui", "reset": True}
+    elif args.monitor_config:
         payload = {"mode": "monitor", "config": {"interval": 1000, "metrics": DEMO_METRICS}}
     elif args.monitor_values:
         values = {}

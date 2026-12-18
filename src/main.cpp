@@ -7,7 +7,9 @@
 #include "json_lite.h"
 #include "monitor.h"
 #include "net.h"
+#include "sprites.h"
 #include "ui.h"
+#include "ui_settings.h"
 
 namespace {
 
@@ -46,12 +48,17 @@ class App {
     Serial.printf("[TFT] readback=0x%04X (expect 0xF800)\n", readback);
     tft_.fillScreen(COL_BG);
 
+    sprites.begin();
+    ui_settings().loadNvs();
+
     net_.begin([this](NetworkManager::State state) { onStateChange(state); },
-               [this](const String& text) { handleIncoming(text); });
+               [this](const String& text) { handleIncoming(text); },
+               [this](uint8_t, uint8_t* data, size_t len) { sprites.appendChunk(data, len); });
   }
 
   void loop() {
     net_.loop();
+    sprites.tick();
 
     if (screen_ == Screen::Connecting) {
       drawConnectingDots();
@@ -104,10 +111,10 @@ class App {
         messages_.clear();
         lines_.clear();
         monitor_.clear();
-        textColor_ = COL_TEXT;
-        textScale_ = 1;
-        addMessage("Shepard Display ready", COL_ACCENT, 1);
-        addMessage("IP: " + net_.ipAddress(), COL_TEXT, 1);
+        textColor_ = ui_settings().dispFg;
+        textScale_ = static_cast<uint8_t>(ui_settings().dispScale);
+        addMessage("Shepard Display ready", ui_settings().colAccent, 1);
+        addMessage("IP: " + net_.ipAddress(), ui_settings().colText, 1);
         showDisplay();
         break;
     }
@@ -177,21 +184,97 @@ class App {
   }
 
   void showDisplay() {
-    ui_.clear();
+    ui_.clear(ui_settings().colBg);
     headerLine1_ = headerLine2_ = "";
     drawDisplayHeader();
     drawBody();
   }
 
+  // Служебные команды кастомизации: ui-настройки и загрузка спрайтов.
+  // Возвращает true, если сообщение обработано как команда.
+  bool handleUiCommand(const String& payload) {
+    bool modeFound = false;
+    const String mode = jsonString(payload, "mode", modeFound);
+    if (!modeFound) return false;
+
+    if (mode == "ui") {
+      applyUiSettings(payload);
+      return true;
+    }
+    if (mode == "sprite") {
+      startSpriteUpload(payload);
+      return true;
+    }
+    if (mode == "sprite_end") {
+      String error;
+      if (sprites.endUpload(error)) {
+        // Фон/иконка меняются на живом экране — перерисовываем всё.
+        headerLine1_ = headerLine2_ = "";
+        monitor_.invalidate();
+        if (screen_ == Screen::Monitor) showMonitor();
+        else if (screen_ == Screen::Display) showDisplay();
+        net_.sendWsText("{\"sprite\":\"ok\"}");
+      } else {
+        net_.sendWsText("{\"sprite\":\"error\",\"reason\":\"" + jsonEscape(error) + "\"}");
+      }
+      return true;
+    }
+    if (mode == "clear") {
+      messages_.clear();
+      lines_.clear();
+      monitor_.clear();
+      showDisplay();
+      return true;
+    }
+    return false;
+  }
+
+  void applyUiSettings(const String& payload) {
+    bool found = false;
+    if (jsonBool(payload, "reset", found) && found) {
+      ui_settings().resetDefaults();
+      ui_settings().clearNvs();
+    } else {
+      const String uiJson = jsonObject(payload, "ui", found);
+      if (!found) return;
+      ui_settings().applyFromJson(uiJson);
+      ui_settings().saveNvs();
+    }
+    textColor_ = ui_settings().dispFg;
+    textScale_ = static_cast<uint8_t>(ui_settings().dispScale);
+    headerLine1_ = headerLine2_ = "";
+    monitor_.invalidate();
+    if (screen_ == Screen::Monitor) showMonitor();
+    else if (screen_ == Screen::Display) showDisplay();
+  }
+
+  void startSpriteUpload(const String& payload) {
+    bool found = false;
+    const String kind = jsonString(payload, "kind", found);
+    const int slot = jsonInt(payload, "slot", found);
+    const int w = jsonInt(payload, "w", found);
+    const int h = jsonInt(payload, "h", found);
+    const uint32_t size = static_cast<uint32_t>(jsonNumber(payload, "size", found));
+    String error;
+    if (sprites.beginUpload(kind, slot, w, h, size, error)) {
+      net_.sendWsText("{\"sprite\":\"ready\"}");
+    } else {
+      Serial.printf("[FS] Отказ в загрузке %s%d: %s\n", kind.c_str(), slot, error.c_str());
+      net_.sendWsText("{\"sprite\":\"error\",\"reason\":\"" + jsonEscape(error) + "\"}");
+    }
+  }
+
   void drawDisplayHeader() {
-    const String line1 = "IP: " + net_.ipAddress();
-    const String line2 = "WS :81  Clients: " + String(net_.clientCount());
+    const UiSettings& S = ui_settings();
+    if (!S.headerEnabled) return;
+    String line1 = S.showIp ? "IP: " + net_.ipAddress() : String("");
+    String line2 = S.showClients ? "WS :81  Clients: " + String(net_.clientCount()) : String("");
     if (line1 == headerLine1_ && line2 == headerLine2_) return;
     headerLine1_ = line1;
     headerLine2_ = line2;
-    tft_.fillRect(0, 0, SCREEN_W, MAIN_HEADER_H, COL_PANEL);
-    ui_.text(4, 2, line1, COL_TEXT);
-    ui_.text(4, 18, line2, COL_DIM);
+    tft_.fillRect(0, 0, SCREEN_W, MAIN_HEADER_H, S.colPanel);
+    ui_.text(4, 2, line1, S.colText);
+    ui_.text(4, 18, line2, S.colDim);
   }
 
   void switchToDisplay() {
@@ -201,7 +284,7 @@ class App {
   }
 
   void showMonitor() {
-    ui_.clear();
+    ui_.clear(ui_settings().colBg);
     headerLine1_ = headerLine2_ = "";
     monitor_.invalidate();
     drawMonitorHeader();
@@ -209,14 +292,31 @@ class App {
   }
 
   void drawMonitorHeader() {
-    const String line1 = "PC Monitor";
-    const String line2 = "IP: " + net_.ipAddress() + "  WS: " + String(net_.clientCount());
+    const UiSettings& S = ui_settings();
+    if (!S.headerEnabled) return;
+
+    String info;
+    if (S.showIp) info += "IP: " + net_.ipAddress();
+    if (S.showClients) {
+      if (info.length()) info += "  ";
+      info += "WS: " + String(net_.clientCount());
+    }
+    const bool hasLogo = S.headerLogo >= 0 && sprites.hasIcon(S.headerLogo);
+    const String line1 = S.headerTitle;
+    const String line2 = info;
     if (line1 == headerLine1_ && line2 == headerLine2_) return;
     headerLine1_ = line1;
     headerLine2_ = line2;
-    tft_.fillRect(0, 0, SCREEN_W, MAIN_HEADER_H, COL_PANEL);
-    ui_.text(4, 2, line1, COL_ACCENT);
-    ui_.text(4, 18, line2, COL_DIM);
+
+    tft_.fillRect(0, 0, SCREEN_W, MAIN_HEADER_H, S.colPanel);
+    if (hasLogo) {
+      // cx=18: иконка 32 px целиком в пределах шапки (x=2..34).
+      sprites.drawIconCentered(tft_, 18, MAIN_HEADER_H / 2, S.headerLogo);
+    }
+    const int tx = hasLogo ? 32 : 4;
+    const int maxGlyphs = (SCREEN_W - tx - 4) / FONT_CHAR_W;
+    ui_.text(tx, 2, fontEllipsize(line1, maxGlyphs), S.colAccent);
+    ui_.text(tx, 18, fontEllipsize(line2, maxGlyphs), S.colDim);
   }
 
   void rebuildLines() {
@@ -240,13 +340,19 @@ class App {
   }
 
   void drawBody() {
-    tft_.fillRect(0, MAIN_HEADER_H, SCREEN_W, SCREEN_H - MAIN_HEADER_H, COL_BG);
+    const UiSettings& S = ui_settings();
+    const int bodyTop = S.headerEnabled ? MAIN_HEADER_H : 0;
+    if (S.bgEnabled && sprites.hasBg(S.bgSlot)) {
+      sprites.drawBgRegion(tft_, 0, bodyTop, SCREEN_W, SCREEN_H - bodyTop, S.bgSlot);
+    } else {
+      tft_.fillRect(0, bodyTop, SCREEN_W, SCREEN_H - bodyTop, S.colBg);
+    }
     int bottom = SCREEN_H - 2;
     for (int i = static_cast<int>(lines_.size()) - 1; i >= 0; i--) {
       const DisplayLine& line = lines_[i];
       const int height = FONT_CHAR_H * line.scale;
       const int top = bottom - height;
-      if (top < MAIN_HEADER_H) break;
+      if (top < bodyTop) break;
       fontDrawText(tft_, 2, top, line.text, line.color, line.scale);
       bottom = top;
     }
@@ -260,6 +366,8 @@ class App {
       addMessage(payload, textColor_, textScale_);
       return;
     }
+
+    if (handleUiCommand(payload)) return;
 
     bool modeFound = false;
     const String mode = jsonString(payload, "mode", modeFound);

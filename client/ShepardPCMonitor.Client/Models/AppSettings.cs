@@ -23,4 +23,78 @@ public sealed class AppSettings
     public bool MinimizeToTray { get; set; } = true;
     public bool StartWithWindows { get; set; }
     public List<MetricSettings> Metrics { get; set; } = [];
+    public UiSection Ui { get; set; } = new();
+}
+
+/// <summary>
+/// Оформление дисплея (команда {"mode":"ui","ui":{...}}). Совпадает со схемой
+/// UiSettings на прошивке (include/ui_settings.h): цвета — #RRGGBB,
+/// поля вне сообщения на плате не меняются.
+/// </summary>
+public sealed class UiSection
+{
+    public UiTheme Theme { get; set; } = new();
+    public UiLayout Layout { get; set; } = new();
+    public UiHeader Header { get; set; } = new();
+    public UiDisplay Display { get; set; } = new();
+    public UiBackground Background { get; set; } = new();
+
+    /// <summary>Путь к исходному файлу фона — чтобы перечитать при загрузке.</summary>
+    public string BackgroundFile { get; set; } = "";
+
+    /// <summary>Затемнение фона при конвертации, 20..100 (%).</summary>
+    public int Brightness { get; set; } = 70;
+}
+
+public sealed class UiTheme
+{
+    public string Bg { get; set; } = "#000000";
+    public string Panel { get; set; } = "#101010";
+    public string Panel2 { get; set; } = "#184C28";
+    public string Text { get; set; } = "#FFFFFF";
+    public string Dim { get; set; } = "#7C7E7C";
+    public string Accent { get; set; } = "#00FFFF";
+    public string Track { get; set; } = "#184C28";
+}
+
+public sealed class UiLayout
+{
+    public int Columns { get; set; } = 1;
+    /// <summary>"bar" — строка с полосой, "big" — крупное число без полосы.</summary>
+    public string RowStyle { get; set; } = "bar";
+}
+
+public sealed class UiHeader
+{
+    public bool Enabled { get; set; } = true;
+    public string Title { get; set; } = "PC Monitor";
+    public bool ShowIp { get; set; } = true;
+    public bool ShowClients { get; set; } = true;
+    /// <summary>Слот иконки-логотипа 0..7, -1 — без логотипа.</summary>
+    public int Logo { get; set; } = -1;
+}
+
+public sealed class UiDisplay
+{
+    public string Fg { get; set; } = "#FFFFFF";
+    public int Scale { get; set; } = 1;
+}
+
+public sealed class UiBackground
+{
+    public bool Enabled { get; set; }
+    public int Slot { get; set; }
+}
+
+/// <summary>Ответ GET /ui/config с платы.</summary>
+public sealed class UiConfigResponse
+{
+    public UiSection? Ui { get; set; }
+    public SpriteFlags? Sprites { get; set; }
+}
+
+public sealed class SpriteFlags
+{
+    public List<bool> Bg { get; set; } = [];
+    public List<bool> Icon { get; set; } = [];
 }

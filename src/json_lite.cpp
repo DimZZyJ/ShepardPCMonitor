@@ -103,6 +103,20 @@ uint16_t parseColor(const String& value, uint16_t fallback) {
   return static_cast<uint16_t>(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
 }
 
+String jsonEscape(const String& value) {
+  String out;
+  out.reserve(value.length() + 4);
+  for (int i = 0; i < value.length(); i++) {
+    const char c = value[i];
+    if (c == '"' || c == '\\') out += '\\';
+    else if (c == '\n') { out += "\\n"; continue; }
+    else if (c == '\r') { out += "\\r"; continue; }
+    else if (c == '\t') { out += "\\t"; continue; }
+    out += c;
+  }
+  return out;
+}
+
 String jsonString(const String& json, const char* key, bool& found) {
   found = false;
   const int start = valueStart(json, key);

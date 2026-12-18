@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.IO;
+using System.Net.Http;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Threading;
@@ -15,7 +17,12 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
     private readonly RelayCommand _connectCommand;
     private readonly RelayCommand _disconnectCommand;
     private readonly RelayCommand _applyCommand;
+    private readonly RelayCommand _applyUiCommand;
+    private readonly RelayCommand _chooseBgCommand;
+    private readonly RelayCommand _uploadBgCommand;
     private bool _polling;
+    private bool _spriteBusy;
+    private TaskCompletionSource<string>? _spriteTcs;
 
     private string _host;
     private int _port;
@@ -25,6 +32,23 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
     private bool _isBusy;
     private bool _minimizeToTray;
     private bool _startWithWindows;
+
+    // Оформление экрана (секция Ui настроек). Реальные значения приходят
+    // из SettingsStore в конструкторе, инициализаторы — заглушки для nullable-анализа.
+    private string _uiBg = "#000000", _uiPanel = "#101010", _uiPanel2 = "#184C28", _uiText = "#FFFFFF";
+    private string _uiDim = "#7C7E7C", _uiAccent = "#00FFFF", _uiTrack = "#184C28";
+    private int _uiColumns;
+    private bool _uiBigValue;
+    private bool _uiHeaderEnabled;
+    private string _uiHeaderTitle = "PC Monitor";
+    private bool _uiShowIp, _uiShowClients;
+    private int _uiLogo = -1;
+    private string _uiDisplayFg = "#FFFFFF";
+    private int _uiDisplayScale = 1;
+    private bool _uiBgEnabled;
+    private int _uiBgSlot;
+    private string _backgroundFile = "";
+    private int _brightness = 70;
 
     public MainViewModel()
     {
@@ -52,12 +76,19 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         _connectCommand = new RelayCommand(_ => _ = ConnectAsync(), _ => !IsConnected && !IsBusy);
         _disconnectCommand = new RelayCommand(_ => _ = DisconnectAsync(), _ => IsConnected);
         _applyCommand = new RelayCommand(_ => _ = ApplyAsync(), _ => IsConnected);
+        _applyUiCommand = new RelayCommand(_ => _ = ApplyUiAsync(), _ => IsConnected && !IsBusy);
+        _chooseBgCommand = new RelayCommand(_ => ChooseBackground());
+        _uploadBgCommand = new RelayCommand(_ => _ = UploadBackgroundAsync(),
+                                            _ => IsConnected && !IsBusy && File.Exists(BackgroundFile));
         MoveUpCommand = new RelayCommand(parameter => Move(parameter, -1));
         MoveDownCommand = new RelayCommand(parameter => Move(parameter, 1));
         ResetCommand = new RelayCommand(_ => ResetSettings());
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(IntervalMs) };
         _timer.Tick += Timer_Tick;
+
+        ApplyUiSection(settings.Ui);
+        _socket.TextReceived += OnSocketText;
     }
 
     public ObservableCollection<MetricItemViewModel> Metrics { get; } = [];
@@ -74,6 +105,9 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
     public RelayCommand ConnectCommand => _connectCommand;
     public RelayCommand DisconnectCommand => _disconnectCommand;
     public RelayCommand ApplyCommand => _applyCommand;
+    public RelayCommand ApplyUiCommand => _applyUiCommand;
+    public RelayCommand ChooseBackgroundCommand => _chooseBgCommand;
+    public RelayCommand UploadBackgroundCommand => _uploadBgCommand;
     public RelayCommand MoveUpCommand { get; }
     public RelayCommand MoveDownCommand { get; }
     public RelayCommand ResetCommand { get; }
@@ -131,6 +165,217 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         private set => SetProperty(ref _statusText, value);
     }
 
+    // ------------------------------------------------------------------
+    // Оформление экрана.
+    // ------------------------------------------------------------------
+
+    public string UiBg { get => _uiBg; set { if (SetProperty(ref _uiBg, value)) Save(); } }
+    public string UiPanel { get => _uiPanel; set { if (SetProperty(ref _uiPanel, value)) Save(); } }
+    public string UiPanel2 { get => _uiPanel2; set { if (SetProperty(ref _uiPanel2, value)) Save(); } }
+    public string UiText { get => _uiText; set { if (SetProperty(ref _uiText, value)) Save(); } }
+    public string UiDim { get => _uiDim; set { if (SetProperty(ref _uiDim, value)) Save(); } }
+    public string UiAccent { get => _uiAccent; set { if (SetProperty(ref _uiAccent, value)) Save(); } }
+    public string UiTrack { get => _uiTrack; set { if (SetProperty(ref _uiTrack, value)) Save(); } }
+    public string UiDisplayFg { get => _uiDisplayFg; set { if (SetProperty(ref _uiDisplayFg, value)) Save(); } }
+    public string UiHeaderTitle { get => _uiHeaderTitle; set { if (SetProperty(ref _uiHeaderTitle, value)) Save(); } }
+    public string BackgroundFile
+    {
+        get => _backgroundFile;
+        set
+        {
+            if (!SetProperty(ref _backgroundFile, value)) return;
+            _uploadBgCommand.RaiseCanExecuteChanged();
+            Save();
+        }
+    }
+
+    public int UiColumns { get => _uiColumns; set { if (SetProperty(ref _uiColumns, Math.Clamp(value, 1, 2))) Save(); } }
+    public int UiDisplayScale { get => _uiDisplayScale; set { if (SetProperty(ref _uiDisplayScale, Math.Clamp(value, 1, 2))) Save(); } }
+    public int UiLogo { get => _uiLogo; set { if (SetProperty(ref _uiLogo, Math.Clamp(value, -1, 7))) Save(); } }
+    public int UiBgSlot { get => _uiBgSlot; set { if (SetProperty(ref _uiBgSlot, Math.Clamp(value, 0, 3))) Save(); } }
+    public int Brightness { get => _brightness; set { if (SetProperty(ref _brightness, Math.Clamp(value, 20, 100))) Save(); } }
+
+    public bool UiBigValue { get => _uiBigValue; set { if (SetProperty(ref _uiBigValue, value)) Save(); } }
+    public bool UiHeaderEnabled { get => _uiHeaderEnabled; set { if (SetProperty(ref _uiHeaderEnabled, value)) Save(); } }
+    public bool UiShowIp { get => _uiShowIp; set { if (SetProperty(ref _uiShowIp, value)) Save(); } }
+    public bool UiShowClients { get => _uiShowClients; set { if (SetProperty(ref _uiShowClients, value)) Save(); } }
+    public bool UiBgEnabled { get => _uiBgEnabled; set { if (SetProperty(ref _uiBgEnabled, value)) Save(); } }
+
+    // Индексы для ComboBox (0-based соответствие спискам в XAML).
+    public int UiColumnsIndex { get => UiColumns - 1; set => UiColumns = value + 1; }
+    public int UiRowStyleIndex { get => UiBigValue ? 1 : 0; set => UiBigValue = value == 1; }
+    public int UiDisplayScaleIndex { get => UiDisplayScale - 1; set => UiDisplayScale = value + 1; }
+    public int UiLogoIndex { get => UiLogo + 1; set => UiLogo = value - 1; }
+
+    private void ApplyUiSection(UiSection ui)
+    {
+        UiBg = ui.Theme.Bg;
+        UiPanel = ui.Theme.Panel;
+        UiPanel2 = ui.Theme.Panel2;
+        UiText = ui.Theme.Text;
+        UiDim = ui.Theme.Dim;
+        UiAccent = ui.Theme.Accent;
+        UiTrack = ui.Theme.Track;
+        UiColumns = ui.Layout.Columns;
+        UiBigValue = ui.Layout.RowStyle == "big";
+        UiHeaderEnabled = ui.Header.Enabled;
+        UiHeaderTitle = ui.Header.Title;
+        UiShowIp = ui.Header.ShowIp;
+        UiShowClients = ui.Header.ShowClients;
+        UiLogo = ui.Header.Logo;
+        UiDisplayFg = ui.Display.Fg;
+        UiDisplayScale = ui.Display.Scale;
+        UiBgEnabled = ui.Background.Enabled;
+        UiBgSlot = ui.Background.Slot;
+        BackgroundFile = ui.BackgroundFile;
+        Brightness = ui.Brightness;
+    }
+
+    private UiSection CollectUiSection() => new()
+    {
+        Theme = new UiTheme
+        {
+            Bg = UiBg, Panel = UiPanel, Panel2 = UiPanel2, Text = UiText,
+            Dim = UiDim, Accent = UiAccent, Track = UiTrack,
+        },
+        Layout = new UiLayout
+        {
+            Columns = UiColumns,
+            RowStyle = UiBigValue ? "big" : "bar",
+        },
+        Header = new UiHeader
+        {
+            Enabled = UiHeaderEnabled, Title = UiHeaderTitle, ShowIp = UiShowIp,
+            ShowClients = UiShowClients, Logo = UiLogo,
+        },
+        Display = new UiDisplay { Fg = UiDisplayFg, Scale = UiDisplayScale },
+        Background = new UiBackground { Enabled = UiBgEnabled, Slot = UiBgSlot },
+        BackgroundFile = BackgroundFile,
+        Brightness = Brightness,
+    };
+
+    private string BuildUiMessage()
+    {
+        // Схема полей совпадает с UiSettings::applyFromJson на прошивке.
+        var ui = new
+        {
+            theme = new { bg = UiBg, panel = UiPanel, panel2 = UiPanel2, text = UiText,
+                          dim = UiDim, accent = UiAccent, track = UiTrack },
+            layout = new { columns = UiColumns, rowStyle = UiBigValue ? "big" : "bar" },
+            header = new { enabled = UiHeaderEnabled, title = UiHeaderTitle, showIp = UiShowIp,
+                           showClients = UiShowClients, logo = UiLogo },
+            display = new { fg = UiDisplayFg, scale = UiDisplayScale },
+            background = new { enabled = UiBgEnabled, slot = UiBgSlot },
+        };
+        return JsonSerializer.Serialize(new { mode = "ui", ui });
+    }
+
+    private async Task ApplyUiAsync()
+    {
+        Save();
+        try
+        {
+            await _socket.SendAsync(BuildUiMessage());
+            StatusText = "Оформление отправлено на плату";
+        }
+        catch (Exception ex)
+        {
+            HandleConnectionLost("Ошибка отправки оформления: " + ex.Message);
+        }
+    }
+
+    private void ChooseBackground()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Фон для дисплея",
+            Filter = "Изображения|*.png;*.jpg;*.jpeg;*.bmp|Все файлы|*.*",
+        };
+        if (dialog.ShowDialog() == true) BackgroundFile = dialog.FileName;
+    }
+
+    private async Task UploadBackgroundAsync()
+    {
+        if (_spriteBusy || !IsConnected) return;
+        if (string.IsNullOrWhiteSpace(BackgroundFile) || !File.Exists(BackgroundFile))
+        {
+            StatusText = "Выберите файл фона";
+            return;
+        }
+        _spriteBusy = true;
+        StatusText = "Загрузка фона…";
+        try
+        {
+            // WPF-классы рисования привязаны к UI-потоку, кодирование быстрое.
+            var pixels = SpriteUploader.Encode(BackgroundFile, 320, 240, Brightness / 100.0);
+            await SpriteUploader.UploadAsync(_socket, "bg", UiBgSlot, pixels, () => WaitForSpriteAsync());
+            UiBgEnabled = true;
+            await _socket.SendAsync(BuildUiMessage());
+            StatusText = $"Фон загружен в слот {UiBgSlot} и включён";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Фон не загружен: " + ex.Message;
+        }
+        finally
+        {
+            _spriteBusy = false;
+        }
+    }
+
+    private void OnSocketText(string text)
+    {
+        // Прошивка отвечает {"sprite":"ready"|"ok"|"error"} на шаги загрузки.
+        if (!text.StartsWith("{\"sprite\"") || _spriteTcs is null) return;
+        try
+        {
+            using var doc = JsonDocument.Parse(text);
+            if (doc.RootElement.TryGetProperty("sprite", out var status))
+            {
+                var tcs = Interlocked.Exchange(ref _spriteTcs, null);
+                tcs?.TrySetResult(status.GetString() ?? "error");
+            }
+        }
+        catch (JsonException)
+        {
+            // Чужое сообщение — игнорируем.
+        }
+    }
+
+    private async Task<string> WaitForSpriteAsync(int timeoutMs = 25000)
+    {
+        var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _spriteTcs = tcs;
+        var completed = await Task.WhenAny(tcs.Task, Task.Delay(timeoutMs));
+        Interlocked.CompareExchange(ref _spriteTcs, null, tcs);
+        return completed == tcs.Task ? await tcs.Task : "timeout";
+    }
+
+    /// <summary>
+    /// Читает фактические настройки с платы (GET /ui/config), чтобы панель
+    /// показывала то, что задано в том числе через веб-интерфейс.
+    /// </summary>
+    private async Task FetchUiConfigAsync()
+    {
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+            var json = await http.GetStringAsync($"http://{Host}/ui/config");
+            var cfg = JsonSerializer.Deserialize<UiConfigResponse>(json);
+            if (cfg?.Ui is { } ui)
+            {
+                ui.BackgroundFile = BackgroundFile;
+                ui.Brightness = Brightness;
+                ApplyUiSection(ui);
+                StatusText = "Оформление синхронизировано с платой";
+            }
+        }
+        catch
+        {
+            // Старая прошивка без /ui/config или недоступный HTTP — не беда.
+        }
+    }
+
     public bool IsConnected
     {
         get => _isConnected;
@@ -176,6 +421,7 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
             Save();
             await SendConfigAsync();
             StartTimer();
+            _ = FetchUiConfigAsync();
         }
         catch (Exception ex)
         {
@@ -343,6 +589,8 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
             item.IsNew = item.Key == "vram"; // при сбросе снова подставляем реальный объём VRAM
         }
         ApplyDetectedGpuMax();
+        ApplyUiSection(defaults.Ui);
+        if (IsConnected) _ = _socket.SendAsync("{\"mode\":\"ui\",\"reset\":true}");
         Save();
     }
 
@@ -373,6 +621,8 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         _connectCommand.RaiseCanExecuteChanged();
         _disconnectCommand.RaiseCanExecuteChanged();
         _applyCommand.RaiseCanExecuteChanged();
+        _applyUiCommand.RaiseCanExecuteChanged();
+        _uploadBgCommand.RaiseCanExecuteChanged();
     }
 
     public void Save()
@@ -385,6 +635,7 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
             MinimizeToTray = MinimizeToTray,
             StartWithWindows = StartWithWindows,
             Metrics = Metrics.Select(x => x.ToSettings()).ToList(),
+            Ui = CollectUiSection(),
         });
     }
 

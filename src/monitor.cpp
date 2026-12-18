@@ -1,6 +1,8 @@
 #include "monitor.h"
 
 #include "font_render.h"
+#include "sprites.h"
+#include "ui_settings.h"
 
 namespace {
 
@@ -114,95 +116,137 @@ bool MonitorMode::applyValues(const String& valuesJson) {
 
 namespace {
 
-// Параметры строк зависят только от числа показателей: считаем их всегда,
-// чтобы инкрементальная отрисовка попадала в те же координаты, что и полная.
+// Параметры ячеек зависят от числа показателей и настроек layout: считаем их
+// всегда, чтобы инкрементальная отрисовка попадала в те же координаты, что и
+// полная.
 struct MonitorLayout {
   int top;
+  int cols;
+  int rows;
   int rowHeight;
-  int textYOffset;
-  int barHeight;
-  int barYOffset;
-  int barWidth;
+  int cellW;
+  int cellGap;
+  bool big;      // стиль "big": без полоски
+  bool stacked;  // крупное число на второй строке
 };
 
 MonitorLayout layoutFor(int count) {
+  const UiSettings& S = ui_settings();
   MonitorLayout l;
-  l.top = MAIN_HEADER_H + 3;
-  const int available = SCREEN_H - l.top - 3;
-  l.rowHeight = available / count;
-  if (l.rowHeight > 30) l.rowHeight = 30;
-  if (l.rowHeight < 16) l.rowHeight = 16;
+  l.top = S.headerEnabled ? MAIN_HEADER_H + 3 : 2;
+  l.cols = (S.columns == 2 && count > 1) ? 2 : 1;
+  l.rows = (count + l.cols - 1) / l.cols;
+  l.cellGap = 4;
+  l.cellW = l.cols == 2 ? (SCREEN_W - 8 - l.cellGap) / 2 : SCREEN_W - 8;
 
-  const bool roomForBar = l.rowHeight >= 22;
-  l.textYOffset = roomForBar ? 2 : 0;
-  l.barHeight = roomForBar ? 4 : 2;
-  l.barYOffset = l.rowHeight - l.barHeight - 1;
-  l.barWidth = SCREEN_W - 8;
+  const int available = SCREEN_H - l.top - 2;
+  l.rowHeight = available / l.rows;
+  if (l.rowHeight > 30 && !S.bigValue) l.rowHeight = 30;
+  if (l.rowHeight < 16) l.rowHeight = 16;
+  l.big = S.bigValue;
+  // Второй строке нужны подпись (16) + крупные цифры (32) + отступы.
+  l.stacked = l.big && l.rowHeight >= 44;
   return l;
 }
 
 }  // namespace
 
 void MonitorMode::drawBody(TFT_eSPI& tft, UI& ui) {
+  const UiSettings& S = ui_settings();
+  const bool bgOn = S.bgEnabled && sprites.hasBg(S.bgSlot);
+  const int bodyTop = S.headerEnabled ? MAIN_HEADER_H : 0;
+
+  auto eraseArea = [&](int x, int y, int w, int h) {
+    if (bgOn) {
+      sprites.drawBgRegion(tft, x, y, w, h, S.bgSlot);
+    } else {
+      tft.fillRect(x, y, w, h, S.colBg);
+    }
+  };
+
   if (!count_) {
     if (!redrawAll_) return;
-    tft.fillRect(0, MAIN_HEADER_H, SCREEN_W, SCREEN_H - MAIN_HEADER_H, COL_BG);
-    ui.centeredText(SCREEN_W / 2, MAIN_HEADER_H + 40, "Нет показателей", COL_DIM);
+    eraseArea(0, bodyTop, SCREEN_W, SCREEN_H - bodyTop);
+    ui.centeredText(SCREEN_W / 2, bodyTop + 40, "Нет показателей", S.colDim);
     redrawAll_ = false;
     return;
   }
 
   const MonitorLayout l = layoutFor(count_);
   if (redrawAll_) {
-    tft.fillRect(0, MAIN_HEADER_H, SCREEN_W, SCREEN_H - MAIN_HEADER_H, COL_BG);
+    eraseArea(0, bodyTop, SCREEN_W, SCREEN_H - bodyTop);
   }
 
   for (int i = 0; i < count_; i++) {
     MonitorMetric& metric = metrics_[i];
-    const int y = l.top + i * l.rowHeight;
-    const int textY = y + l.textYOffset;
+    const int row = l.cols == 2 ? i / 2 : i;
+    const int col = l.cols == 2 ? i % 2 : 0;
+    const int cellX = 4 + col * (l.cellW + l.cellGap);
+    const int y = l.top + row * l.rowHeight;
     const bool full = redrawAll_;
 
-    const String label = fontEllipsize(metric.label, 12);
+    const uint8_t valueScale = l.stacked ? 2 : 1;
+
+    // Подпись: в stacked-режиме на всю ячейку, иначе — с учётом места под число.
+    int labelGlyphs = l.cols == 2 ? 9 : 12;
+    if (l.stacked) labelGlyphs = (l.cellW - 4) / FONT_CHAR_W;
+    const String label = fontEllipsize(metric.label, labelGlyphs);
+    const int labelY = l.stacked ? y + 1 : y + (l.rowHeight >= 22 ? 2 : 0);
+
     if (full || label != metric.drawnLabel) {
       if (!full) {
-        tft.fillRect(4, textY, fontTextWidth(label), FONT_CHAR_H, COL_BG);
+        eraseArea(cellX + 2, labelY, fontTextWidth(label), FONT_CHAR_H);
       }
-      ui.text(4, textY, label, metric.color);
+      ui.text(cellX + 2, labelY, label, metric.color);
       metric.drawnLabel = label;
     }
 
+    // Значение: в stacked — крупно внизу ячейки, иначе — справа от подписи.
     const String value = formatValue(metric);
+    const int valueW = fontTextWidth(value, valueScale);
+    const int valueX = cellX + l.cellW - 2 - valueW;
+    const int valueY = l.stacked ? y + l.rowHeight - 2 - FONT_CHAR_H * valueScale : labelY;
+
     if (full || value != metric.drawnValue) {
-      const int newWidth = fontTextWidth(value);
       if (!full) {
-        // Правое край значение: стираем объединение старого и нового прямоугольника.
-        const int oldWidth = metric.drawnValue.length() ? fontTextWidth(metric.drawnValue) : 0;
-        const int clearWidth = oldWidth > newWidth ? oldWidth : newWidth;
-        tft.fillRect(SCREEN_W - 4 - clearWidth, textY, clearWidth, FONT_CHAR_H, COL_BG);
+        // Правый край общий: стираем объединение старого и нового прямоугольников.
+        const int oldW = metric.drawnValue.length() ? fontTextWidth(metric.drawnValue, valueScale) : 0;
+        const int clearW = (oldW > valueW ? oldW : valueW) + 2;
+        eraseArea(cellX + l.cellW - 2 - clearW, valueY, clearW, FONT_CHAR_H * valueScale);
       }
-      ui.text(SCREEN_W - 4 - newWidth, textY, value, metric.color);
+      ui.text(valueX, valueY, value, metric.color, valueScale);
       metric.drawnValue = value;
     }
+
+    if (l.big) {
+      metric.drawnBarW = -1;  // полоска не рисуется
+      continue;
+    }
+
+    // Полоска-шкала.
+    const bool roomForBar = l.rowHeight >= 22;
+    const int barHeight = roomForBar ? 4 : 2;
+    const int barY = y + l.rowHeight - barHeight - 1;
+    const int barWidth = l.cellW - 4;
 
     float ratio = metric.maxValue > 0 ? metric.value / metric.maxValue : 0.0f;
     if (ratio < 0) ratio = 0;
     if (ratio > 1) ratio = 1;
-    int barW = static_cast<int>(l.barWidth * ratio + 0.5f);
+    int barW = static_cast<int>(barWidth * ratio + 0.5f);
     if (barW < 0) barW = 0;
-    if (barW > l.barWidth) barW = l.barWidth;
+    if (barW > barWidth) barW = barWidth;
 
     if (full || barW != metric.drawnBarW) {
-      const int barY = y + l.barYOffset;
+      const int bx = cellX + 2;
       if (full || metric.drawnBarW < 0) {
-        tft.fillRect(4, barY, l.barWidth, l.barHeight, COL_PANEL2);
-        if (barW > 0) tft.fillRect(4, barY, barW, l.barHeight, metric.color);
+        tft.fillRect(bx, barY, barWidth, barHeight, S.colTrack);
+        if (barW > 0) tft.fillRect(bx, barY, barW, barHeight, metric.color);
       } else if (barW > metric.drawnBarW) {
         // Дорисовываем только прирост шкалы, иначе — только освободившуюся часть.
-        tft.fillRect(4 + metric.drawnBarW, barY, barW - metric.drawnBarW, l.barHeight,
+        tft.fillRect(bx + metric.drawnBarW, barY, barW - metric.drawnBarW, barHeight,
                      metric.color);
       } else {
-        tft.fillRect(4 + barW, barY, metric.drawnBarW - barW, l.barHeight, COL_PANEL2);
+        tft.fillRect(bx + barW, barY, metric.drawnBarW - barW, barHeight, S.colTrack);
       }
       metric.drawnBarW = barW;
     }

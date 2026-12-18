@@ -9,6 +9,9 @@
 int hexDigit(char c);
 uint16_t parseColor(const String& value, uint16_t fallback);
 
+// Экранирование строки для вставки в JSON-значение.
+String jsonEscape(const String& value);
+
 String jsonString(const String& json, const char* key, bool& found);
 bool jsonBool(const String& json, const char* key, bool& found);
 int jsonInt(const String& json, const char* key, bool& found);

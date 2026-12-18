@@ -1,5 +1,8 @@
 #include "net.h"
 #include "config.h"
+#include "json_lite.h"
+#include "sprites.h"
+#include "ui_settings.h"
 #include <algorithm>
 #include <esp_system.h>
 #include <esp_wifi.h>
@@ -37,6 +40,7 @@ input[type=color]{width:40px;height:34px;padding:0;border:1px solid #33405a;bord
   <button onclick="send()">Отправить</button>
   <button class="secondary" onclick="sendCmd(JSON.stringify({clear:true}))">Очистить</button>
   <label class="color">Цвет текста <input type="color" id="color" value="#ffffff"></label>
+  <a class="btn secondary" href="/ui">Оформление</a>
   <a class="btn secondary" href="/wifi">Wi-Fi</a>
 </div>
 <script>
@@ -205,19 +209,338 @@ poll();
 </html>
 )HTML";
 
-String jsonEscape(const String& value) {
-  String out;
-  out.reserve(value.length() + 4);
-  for (int i = 0; i < value.length(); i++) {
-    const char c = value[i];
-    if (c == '"' || c == '\\') out += '\\';
-    else if (c == '\n') { out += "\\n"; continue; }
-    else if (c == '\r') { out += "\\r"; continue; }
-    else if (c == '\t') { out += "\\t"; continue; }
-    out += c;
-  }
-  return out;
+const char UI_PAGE[] PROGMEM = R"HTML(
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Оформление — Shepard Display</title>
+<style>
+body{font-family:sans-serif;background:#12151c;color:#e8eef7;margin:0;padding:16px}
+h1{font-size:18px;color:#4fd6ff;margin:0 0 4px}
+#state{font-size:13px;color:#91a0b5;margin-bottom:14px}
+.wrap{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:12px;min-width:340px;flex:1}
+.card{background:#1a202b;border:1px solid #2c374a;border-radius:8px;padding:12px}
+.card b{display:block;font-size:14px;color:#b8c6da;margin-bottom:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px}
+label.f{display:flex;align-items:center;gap:8px;font-size:13px;color:#91a0b5}
+label.f input[type=color]{width:44px;height:28px;padding:0;border:1px solid #33405a;
+ border-radius:4px;background:none;cursor:pointer}
+label.f input[type=text]{flex:1;background:#121722;color:#e8eef7;border:1px solid #33405a;
+ border-radius:6px;padding:6px 8px;font-size:14px;min-width:0}
+select,input[type=range]{background:#121722;color:#e8eef7;border:1px solid #33405a;
+ border-radius:6px;padding:6px;font-size:14px}
+input[type=file]{font-size:13px;color:#91a0b5;max-width:100%}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.checkbox{display:flex;align-items:center;gap:6px;font-size:13px;color:#91a0b5}
+button{background:#2563a6;color:#fff;border:0;border-radius:6px;padding:9px 14px;
+ cursor:pointer;font-size:14px}
+button.secondary{background:#394356}
+canvas#prev{border:1px solid #2c374a;border-radius:6px;image-rendering:pixelated;background:#000}
+.hint{font-size:12px;color:#71829a;line-height:1.5}
+#prog{font-size:12px;color:#5ce08a}
+</style>
+</head>
+<body>
+<h1>Оформление экрана</h1>
+<div id="state">Соединение...</div>
+<a class="btn" href="/" style="color:#4fd6ff;font-size:13px">← Текст</a>
+
+<div class="wrap">
+<div class="col">
+  <div class="card">
+    <b>Предпросмотр (1:1)</b>
+    <canvas id="prev" width="320" height="240"></canvas>
+    <div class="hint">Настройки применяются к плате сразу при изменении.</div>
+  </div>
+  <div class="card">
+    <b>Фон 320×240</b>
+    <div class="row">
+      <label class="checkbox"><input type="checkbox" id="bgEn">Включить фон</label>
+      <label class="checkbox">Слот <select id="bgSlot"></select></label>
+    </div>
+    <input type="file" id="bgFile" accept="image/*">
+    <div class="row">
+      <label class="f">Яркость <input type="range" id="bright" min="20" max="100" value="70">
+        <span id="brightVal">70%</span></label>
+    </div>
+    <div class="row"><button id="bgUp">Загрузить фон</button><span id="prog"></span></div>
+  </div>
+  <div class="card">
+    <b>Иконки (логотип шапки)</b>
+    <div class="row">
+      <label class="checkbox">Слот <select id="icSlot"></select></label>
+      <label class="checkbox">Размер
+        <select id="icSize"><option>16</option><option>24</option><option>32</option></select>
+      </label>
+    </div>
+    <input type="file" id="icFile" accept="image/*">
+    <div class="row"><button id="icUp">Загрузить иконку</button></div>
+    <div class="row">
+      <label class="f">Логотип в шапке
+        <select id="logo"><option value="-1">— нет —</option></select>
+      </label>
+    </div>
+  </div>
+  <div class="row">
+    <button class="secondary" id="reset">Сбросить оформление</button>
+    <a class="btn secondary" href="/wifi" style="text-decoration:none">Wi-Fi</a>
+  </div>
+</div>
+
+<div class="col">
+  <div class="card">
+    <b>Тема</b>
+    <div class="grid">
+      <label class="f">Фон <input type="color" id="cBg"></label>
+      <label class="f">Панель <input type="color" id="cPanel"></label>
+      <label class="f">Панель 2 <input type="color" id="cPanel2"></label>
+      <label class="f">Текст <input type="color" id="cText"></label>
+      <label class="f">Тусклый <input type="color" id="cDim"></label>
+      <label class="f">Акцент <input type="color" id="cAccent"></label>
+      <label class="f">Дорожка шкалы <input type="color" id="cTrack"></label>
+    </div>
+  </div>
+  <div class="card">
+    <b>Раскладка монитора</b>
+    <div class="row">
+      <label class="f">Колонки
+        <select id="columns"><option value="1">1</option><option value="2">2</option></select>
+      </label>
+      <label class="f">Стиль строки
+        <select id="rowStyle">
+          <option value="bar">Текст + полоса</option>
+          <option value="big">Крупное число</option>
+        </select>
+      </label>
+    </div>
+  </div>
+  <div class="card">
+    <b>Шапка</b>
+    <div class="row">
+      <label class="checkbox"><input type="checkbox" id="hEn">Показывать</label>
+      <label class="checkbox"><input type="checkbox" id="hIp">IP</label>
+      <label class="checkbox"><input type="checkbox" id="hCl">Клиенты WS</label>
+    </div>
+    <label class="f">Заголовок <input type="text" id="hTitle" maxlength="24"></label>
+  </div>
+  <div class="card">
+    <b>Текстовый режим</b>
+    <div class="row">
+      <label class="f">Цвет сообщений <input type="color" id="dFg"></label>
+      <label class="f">Масштаб
+        <select id="dScale"><option value="1">1</option><option value="2">2</option></select>
+      </label>
+    </div>
+    <div class="hint">Фон текстового экрана — «Фон» из темы, поверх него работает изображение.</div>
+  </div>
+</div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const state = $('state');
+const S = {
+  theme:{bg:'#000000',panel:'#102020',panel2:'#1a4040',text:'#ffffff',dim:'#828282',
+         accent:'#00ffff',track:'#1a4040'},
+  layout:{columns:1,rowStyle:'bar'},
+  header:{enabled:true,title:'PC Monitor',showIp:true,showClients:true,logo:-1},
+  display:{fg:'#ffffff',scale:1},
+  background:{enabled:false,slot:0}
+};
+let have = {bg:[false,false,false,false], icon:[false,false,false,false,false,false,false,false]};
+const bgImgs = {}, icImgs = {};
+let spriteWait = null;
+
+const ws = new WebSocket('ws://' + location.hostname + ':81/');
+ws.onopen = () => { state.textContent = 'Подключено к ' + location.hostname; loadCfg(); };
+ws.onclose = () => state.textContent = 'Нет соединения. Открывайте страницу по IP платы в режиме монитора';
+ws.onerror = () => state.textContent = 'Ошибка WebSocket';
+ws.onmessage = e => {
+  let m; try { m = JSON.parse(e.data); } catch (err) { return; }
+  if (m.sprite && spriteWait) { const w = spriteWait; spriteWait = null; w(m); }
+};
+
+function fillSlots(){
+  let o = '';
+  for (let i = 0; i < 4; i++) o += `<option value="${i}">bg${i}${have.bg[i] ? ' ●' : ' ○'}</option>`;
+  $('bgSlot').innerHTML = o;
+  o = '';
+  for (let i = 0; i < 8; i++) o += `<option value="${i}">ic${i}${have.icon[i] ? ' ●' : ' ○'}</option>`;
+  $('icSlot').innerHTML = o;
+  o = '<option value="-1">— нет —</option>';
+  for (let i = 0; i < 8; i++) if (have.icon[i]) o += `<option value="${i}">ic${i}</option>`;
+  $('logo').innerHTML = o;
 }
+
+async function loadCfg(){
+  try {
+    const c = await (await fetch('/ui/config')).json();
+    for (const g in c.ui) Object.assign(S[g], c.ui[g]);
+    if (c.sprites) have = c.sprites;
+    fillSlots(); fillForm(); updatePreview(); loadImages();
+  } catch (e) { fillSlots(); fillForm(); }
+}
+
+function loadImages(){
+  for (let i = 0; i < 4; i++) if (have.bg[i] && !bgImgs[i]) {
+    const im = new Image();
+    im.onload = updatePreview;
+    im.src = '/sprite.bin?kind=bg&slot=' + i + '&' + Date.now();
+    bgImgs[i] = im;
+  }
+  for (let i = 0; i < 8; i++) if (have.icon[i] && !icImgs[i]) {
+    const im = new Image();
+    im.onload = updatePreview;
+    im.src = '/sprite.bin?kind=icon&slot=' + i + '&' + Date.now();
+    icImgs[i] = im;
+  }
+}
+
+function fillForm(){
+  $('cBg').value = S.theme.bg; $('cPanel').value = S.theme.panel;
+  $('cPanel2').value = S.theme.panel2; $('cText').value = S.theme.text;
+  $('cDim').value = S.theme.dim; $('cAccent').value = S.theme.accent;
+  $('cTrack').value = S.theme.track;
+  $('columns').value = String(S.layout.columns); $('rowStyle').value = S.layout.rowStyle;
+  $('hEn').checked = S.header.enabled; $('hIp').checked = S.header.showIp;
+  $('hCl').checked = S.header.showClients; $('hTitle').value = S.header.title;
+  $('logo').value = String(S.header.logo);
+  $('dFg').value = S.display.fg; $('dScale').value = String(S.display.scale);
+  $('bgEn').checked = S.background.enabled; $('bgSlot').value = String(S.background.slot);
+}
+
+function readForm(){
+  S.theme.bg = $('cBg').value; S.theme.panel = $('cPanel').value;
+  S.theme.panel2 = $('cPanel2').value; S.theme.text = $('cText').value;
+  S.theme.dim = $('cDim').value; S.theme.accent = $('cAccent').value;
+  S.theme.track = $('cTrack').value;
+  S.layout.columns = +$('columns').value; S.layout.rowStyle = $('rowStyle').value;
+  S.header.enabled = $('hEn').checked; S.header.showIp = $('hIp').checked;
+  S.header.showClients = $('hCl').checked; S.header.title = $('hTitle').value.slice(0,24);
+  S.header.logo = +$('logo').value;
+  S.display.fg = $('dFg').value; S.display.scale = +$('dScale').value;
+  S.background.enabled = $('bgEn').checked; S.background.slot = +$('bgSlot').value;
+}
+
+function apply(){
+  readForm();
+  if (ws.readyState === 1) ws.send(JSON.stringify({mode:'ui', ui:S}));
+  updatePreview();
+}
+document.querySelectorAll('input,select').forEach(el => {
+  el.addEventListener('change', apply);
+});
+$('bright').addEventListener('input', () => $('brightVal').textContent = $('bright').value + '%');
+
+function updatePreview(){
+  const c = $('prev'), x = c.getContext('2d');
+  x.fillStyle = S.theme.bg; x.fillRect(0, 0, 320, 240);
+  if (S.background.enabled && bgImgs[S.background.slot])
+    x.drawImage(bgImgs[S.background.slot], 0, 0, 320, 240);
+  let top = 2;
+  if (S.header.enabled) {
+    x.fillStyle = S.theme.panel; x.fillRect(0, 0, 320, 35);
+    let tx = 6;
+    if (S.header.logo >= 0 && icImgs[S.header.logo]) {
+      x.drawImage(icImgs[S.header.logo], 5, 2, 16, 16); tx = 25;
+    }
+    x.fillStyle = S.theme.accent; x.font = '12px monospace';
+    x.fillText(S.header.title || 'PC Monitor', tx, 13);
+    const parts = [];
+    if (S.header.showIp) parts.push('IP: ' + location.hostname);
+    if (S.header.showClients) parts.push('WS: 1');
+    x.fillStyle = S.theme.dim; x.font = '10px monospace';
+    x.fillText(parts.join('   '), 6, 28);
+    top = 38;
+  }
+  const cols = S.layout.columns, rows = Math.ceil(4 / cols), rh = Math.floor((238 - top) / rows);
+  const cw = cols === 2 ? (320 - 12) / 2 : 312;
+  const names = ['CPU','GPU','RAM','Диск'];
+  const vals = ['42%','71%','63.5%','88 MB/s'];
+  const fr = [0.42, 0.71, 0.635, 0.88];
+  const colsColor = [S.theme.accent, S.theme.text, S.theme.dim, S.theme.panel2];
+  for (let i = 0; i < 4; i++) {
+    const r = Math.floor(i / cols), q = i % cols;
+    const y = top + r * rh, cx = 4 + q * (cw + 4);
+    x.fillStyle = colsColor[i] || S.theme.text; x.font = '10px monospace';
+    x.fillText(names[i], cx + 2, y + 11);
+    if (S.layout.rowStyle === 'big' && rh >= 44) {
+      x.font = '20px monospace';
+      x.fillText(vals[i], cx + cw - x.measureText(vals[i]).width - 4, y + rh - 8);
+    } else {
+      x.textAlign = 'right';
+      x.fillText(vals[i], cx + cw - 4, y + 11);
+      x.textAlign = 'left';
+      if (S.layout.rowStyle !== 'big') {
+        x.fillStyle = S.theme.track; x.fillRect(cx + 2, y + rh - 8, cw - 4, 4);
+        x.fillStyle = colsColor[i] || S.theme.accent; x.fillRect(cx + 2, y + rh - 8, (cw - 4) * fr[i], 4);
+      }
+    }
+  }
+}
+
+function sendCmd(obj){ ws.send(JSON.stringify(obj)); }
+function waitSprite(){
+  return new Promise(res => { spriteWait = res; setTimeout(() => { if (spriteWait) { spriteWait = null; res({sprite:'error',reason:'timeout'}); } }, 25000); });
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function uploadImage(kind, slot, w, h, srcEl, progEl){
+  const f = srcEl.files[0];
+  if (!f) { progEl.textContent = 'Выберите файл'; return; }
+  if (ws.readyState !== 1) { progEl.textContent = 'Нет соединения с платой'; return; }
+  const img = new Image();
+  const url = URL.createObjectURL(f);
+  await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(); img.src = url; });
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const cx = cv.getContext('2d');
+  const k = Math.max(w / img.width, h / img.height);
+  cx.drawImage(img, (w - img.width * k) / 2, (h - img.height * k) / 2, img.width * k, img.height * k);
+  URL.revokeObjectURL(url);
+  const data = cx.getImageData(0, 0, w, h).data;
+  const bright = kind === 'bg' ? +$('bright').value / 100 : 1;
+  const buf = new ArrayBuffer(4 + w * h * 2);
+  const dv = new DataView(buf);
+  dv.setUint16(0, w, true); dv.setUint16(2, h, true);
+  let o = 4;
+  for (let i = 0; i < w * h; i++) {
+    const r = Math.round(Math.min(255, data[i * 4] * bright)) >> 3;
+    const g = Math.round(Math.min(255, data[i * 4 + 1] * bright)) >> 2;
+    const b = Math.round(Math.min(255, data[i * 4 + 2] * bright)) >> 3;
+    dv.setUint16(o, (r << 11) | (g << 5) | b, true); o += 2;
+  }
+  progEl.textContent = 'Отправка…';
+  let m = (sendCmd({mode:'sprite', kind, slot, w, h, size:buf.byteLength}), await waitSprite());
+  if (m.sprite !== 'ready') { progEl.textContent = 'Отказ: ' + (m.reason || '?'); return; }
+  const u8 = new Uint8Array(buf);
+  for (let off = 0; off < u8.length; off += 8192) {
+    ws.send(u8.slice(off, off + 8192));
+    await sleep(10);
+    progEl.textContent = Math.round(off * 100 / u8.length) + '%';
+  }
+  m = (sendCmd({mode:'sprite_end'}), await waitSprite());
+  if (m.sprite !== 'ok') { progEl.textContent = 'Ошибка: ' + (m.reason || '?'); return; }
+  progEl.textContent = 'Готово';
+  if (kind === 'bg') bgImgs[slot] = cvImg(cv); else icImgs[slot] = cvImg(cv);
+  await loadCfg();
+}
+function cvImg(cv){ const im = new Image(); im.src = cv.toDataURL(); return im; }
+
+$('bgUp').onclick = () => uploadImage('bg', +$('bgSlot').value, 320, 240, $('bgFile'), $('prog'));
+$('icUp').onclick = () => uploadImage('icon', +$('icSlot').value, +$('icSize').value, +$('icSize').value, $('icFile'), $('prog'));
+$('reset').onclick = () => {
+  if (!confirm('Вернуть цвета и раскладку к заводским?')) return;
+  sendCmd({mode:'ui', reset:true});
+  setTimeout(loadCfg, 300);
+};
+fillSlots(); fillForm(); updatePreview();
+</script>
+</body>
+</html>
+)HTML";
 
 }  // namespace
 
@@ -234,12 +557,17 @@ void NetworkManager::generateApPassword() {
   }
 }
 
-void NetworkManager::begin(StateCallback onStateChange, MessageCallback onMessage) {
+void NetworkManager::begin(StateCallback onStateChange, MessageCallback onMessage,
+                           BinaryCallback onBinary) {
   onStateChange_ = std::move(onStateChange);
   onMessage_ = std::move(onMessage);
+  onBinary_ = std::move(onBinary);
 
   http_.on("/", [this]() { handleRoot(); });
   http_.on("/wifi", [this]() { handleWifiPage(); });
+  http_.on("/ui", [this]() { handleUiPage(); });
+  http_.on("/ui/config", [this]() { handleUiConfig(); });
+  http_.on("/sprite.bin", [this]() { handleSpriteRaw(); });
   http_.on("/scan", [this]() { handleScan(); });
   http_.on("/connect", HTTP_POST, [this]() { handleConnect(); });
   http_.on("/status", [this]() { handleStatus(); });
@@ -441,6 +769,11 @@ int NetworkManager::clientCount() {
   return serversRunning_ ? webSocket_.connectedClients() : 0;
 }
 
+void NetworkManager::sendWsText(const String& text) {
+  if (serversRunning_) webSocket_.broadcastTXT(
+          reinterpret_cast<const uint8_t*>(text.c_str()), text.length());
+}
+
 void NetworkManager::handleRoot() {
   if (state_ == State::Connected) {
     http_.send_P(200, "text/html; charset=utf-8", CONTROL_PAGE);
@@ -451,6 +784,48 @@ void NetworkManager::handleRoot() {
 
 void NetworkManager::handleWifiPage() {
   http_.send_P(200, "text/html; charset=utf-8", SETUP_PAGE);
+}
+
+void NetworkManager::handleUiPage() {
+  // Страница оформления имеет смысл только при WS-сервере (режим Connected);
+  // в режиме настройки отдаём портал Wi-Fi.
+  if (state_ == State::Connected) {
+    http_.send_P(200, "text/html; charset=utf-8", UI_PAGE);
+  } else {
+    handleWifiPage();
+  }
+}
+
+void NetworkManager::handleUiConfig() {
+  const String json = "{\"ui\":" + ui_settings().toJson() +
+                      ",\"sprites\":" + sprites.statusJson() + "}";
+  http_.send(200, "application/json; charset=utf-8", json);
+}
+
+void NetworkManager::handleSpriteRaw() {
+  const String kind = http_.hasArg("kind") ? http_.arg("kind") : String("bg");
+  const int slot = http_.hasArg("slot") ? http_.arg("slot").toInt() : -1;
+  fs::File f;
+  if (!sprites.openRaw(kind, slot, f)) {
+    http_.send(404, "text/plain; charset=utf-8", "No sprite");
+    return;
+  }
+  http_.setContentLength(f.size());
+  http_.sendHeader("Content-Type", "application/octet-stream");
+  http_.sendContent("");
+  uint8_t buf[512];
+  size_t sinceYield = 0;
+  while (f.available() > 0) {
+    const size_t n = f.read(buf, sizeof(buf));
+    if (n == 0) break;
+    http_.sendContent(reinterpret_cast<const char*>(buf), n);
+    sinceYield += n;
+    if (sinceYield >= 4096) {
+      sinceYield = 0;
+      yield();
+    }
+  }
+  f.close();
 }
 
 void NetworkManager::handleScan() {
@@ -557,6 +932,10 @@ void NetworkManager::handleWebSocket(uint8_t num, WStype_t type, uint8_t* payloa
       text.reserve(length);
       for (size_t i = 0; i < length; i++) text += static_cast<char>(payload[i]);
       if (onMessage_) onMessage_(text);
+      break;
+    }
+    case WStype_BIN: {
+      if (onBinary_) onBinary_(num, payload, length);
       break;
     }
     case WStype_DISCONNECTED:

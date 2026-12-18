@@ -40,4 +40,13 @@ static const char* const PREFS_NS = "shepard";
 static const int APP_MAX_SSID_LEN = 32;
 static const int APP_MAX_PASS_LEN = 63;
 
+// Кастомизация интерфейса (ui_settings / sprites)
+static const int UI_MAX_TITLE_LEN = 20;        // глифов в заголовке шапки
+static const int SPRITE_BG_SLOTS = 4;          // /bg0.raw ... /bg3.raw
+static const int SPRITE_ICON_SLOTS = 8;        // /ic0.raw ... /ic7.raw
+static const int SPRITE_ICON_MAX = 32;         // сторона иконки, шапка 35 px
+static const uint32_t SPRITE_BG_BYTES =
+    4 + static_cast<uint32_t>(SCREEN_W) * SCREEN_H * 2; // заголовок + пиксели
+static const uint32_t SPRITE_UPLOAD_TIMEOUT_MS = 30000; // висячая загрузка
+
 #endif

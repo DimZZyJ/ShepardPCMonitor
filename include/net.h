@@ -23,12 +23,14 @@ class NetworkManager {
   enum class State { Setup, Connecting, Connected };
   using StateCallback = std::function<void(State)>;
   using MessageCallback = std::function<void(const String&)>;
+  using BinaryCallback = std::function<void(uint8_t clientNum, uint8_t* data, size_t length)>;
 
   NetworkManager();
 
   // Регистрирует HTTP-маршруты и либо подключается к сохранённой сети,
   // либо поднимает точку доступа с веб-порталом настройки.
-  void begin(StateCallback onStateChange, MessageCallback onMessage);
+  void begin(StateCallback onStateChange, MessageCallback onMessage,
+             BinaryCallback onBinary = {});
   void loop();
 
   State state() const { return state_; }
@@ -38,6 +40,9 @@ class NetworkManager {
   String apPassword() const { return apPass_; }
   String ipAddress() const;
   int clientCount();
+
+  // Рассылка текстового сообщения всем WS-клиентам (acked для sprite-загрузок).
+  void sendWsText(const String& text);
 
  private:
   void generateApPassword();
@@ -52,6 +57,9 @@ class NetworkManager {
 
   void handleRoot();
   void handleWifiPage();
+  void handleUiPage();
+  void handleUiConfig();
+  void handleSpriteRaw();
   void handleScan();
   void handleConnect();
   void handleStatus();
@@ -66,6 +74,7 @@ class NetworkManager {
 
   StateCallback onStateChange_;
   MessageCallback onMessage_;
+  BinaryCallback onBinary_;
 
   State state_ = State::Setup;
   String message_;

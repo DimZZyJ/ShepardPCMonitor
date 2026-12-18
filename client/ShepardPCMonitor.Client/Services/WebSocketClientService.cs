@@ -56,6 +56,25 @@ public sealed class WebSocketClientService : IDisposable
         }
     }
 
+    /// <summary>Бинарный кадр (чанк спрайта). Лок общий с текстом — порядок сохраняется.</summary>
+    public async Task SendBinaryAsync(ReadOnlyMemory<byte> data, CancellationToken cancellationToken = default)
+    {
+        var socket = _socket;
+        if (socket is null || socket.State != WebSocketState.Open)
+            throw new InvalidOperationException("Нет WebSocket-подключения");
+
+        await _sendLock.WaitAsync(cancellationToken);
+        try
+        {
+            await socket.SendAsync(data, WebSocketMessageType.Binary, endOfMessage: true,
+                                   cancellationToken);
+        }
+        finally
+        {
+            _sendLock.Release();
+        }
+    }
+
     public async Task DisconnectAsync()
     {
         _receiveCts?.Cancel();

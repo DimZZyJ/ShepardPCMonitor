@@ -1,0 +1,9 @@
+# Разделы 4 МБ flash (esp32dev). Прошивка по USB, OTA не используется —
+# один factory-раздел 2 МБ, остальное под LittleFS для фонов/иконок.
+# После первого перехода на эту таблицу нужен полный erase flash:
+#   esptool erase_flash (или platformio run -t erase).
+# Name,     Type, SubType,  Offset,   Size,     Flags
+nvs,        data, nvs,      0x9000,   0x6000,
+phy_init,   data, phy,      0xf000,   0x1000,
+factory,    app,  factory,  0x10000,  0x200000,
+storage,    data, spiffs,   0x210000, 0x1F0000,

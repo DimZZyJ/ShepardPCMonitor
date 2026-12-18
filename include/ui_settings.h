@@ -1,0 +1,59 @@
+#ifndef UI_SETTINGS_H
+#define UI_SETTINGS_H
+
+#include <Arduino.h>
+
+#include "config.h"
+
+// Настройки внешнего вида дисплея: тема, layout, шапка, фон.
+// Приходят по WebSocket командой {"mode":"ui",...} от WPF-клиента или
+// со страницы /ui, хранятся в NVS (ключ "ui") в формате JSON команды.
+struct UiSettings {
+  // Тема: по умолчанию равна константам COL_* из config.h.
+  uint16_t colBg;
+  uint16_t colPanel;
+  uint16_t colPanel2;
+  uint16_t colText;
+  uint16_t colDim;
+  uint16_t colAccent;
+  uint16_t colTrack; // фон-дорожка полоски шкалы
+
+  // Layout режима Monitor.
+  int columns;   // 1 | 2 колонки
+  bool bigValue; // rowStyle "big": крупные числа без полоски
+
+  // Шапка.
+  bool headerEnabled;
+  String headerTitle;
+  bool showIp;
+  bool showClients;
+  int headerLogo; // слот иконки 0..7, -1 — без логотипа
+
+  // Текстовый режим: цвет/масштаб сообщений по умолчанию и фон тела.
+  uint16_t dispFg;
+  int dispScale; // 1 | 2
+
+  // Фон-изображение из SpriteStore (общий для обоих режимов).
+  bool bgEnabled;
+  int bgSlot; // 0..3
+
+  UiSettings() { resetDefaults(); }
+
+  void resetDefaults();
+
+  // Применяет содержимое объекта "ui" (частичное обновление: меняются
+  // только присланные поля). Возвращает true, если изменено что-то видимое.
+  bool applyFromJson(const String& uiJson);
+
+  String toJson() const;
+
+  // NVS: сырой JSON команды, ключ "ui". Пустой ключ — значения по умолчанию.
+  void loadNvs();
+  void saveNvs();
+  void clearNvs();
+};
+
+// Единственный экземпляр на всё приложение.
+UiSettings& ui_settings();
+
+#endif
