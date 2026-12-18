@@ -5,12 +5,22 @@
     py -3 tools/ws_send.py 192.168.1.50 "Привет с ПК"
     py -3 tools/ws_send.py 192.168.1.50 "CPU 42%" --color "#00ff00" --font 2
     py -3 tools/ws_send.py 192.168.1.50 --clear
+    py -3 tools/ws_send.py 192.168.1.50 --monitor-config
+    py -3 tools/ws_send.py 192.168.1.50 --monitor-values "cpu=42,ram=63"
+    py -3 tools/ws_send.py 192.168.1.50 --display
 """
 
 import argparse
 import json
 
 import websocket
+
+
+DEMO_METRICS = [
+    {"key": "cpu", "label": "CPU", "unit": "%", "color": "#00ffff", "decimals": 0, "max": 100, "enabled": True},
+    {"key": "ram", "label": "ОЗУ", "unit": "%", "color": "#00ff00", "decimals": 0, "max": 100, "enabled": True},
+    {"key": "uptime", "label": "Uptime", "unit": "ч", "color": "#ffcc00", "decimals": 1, "max": 168, "enabled": True},
+]
 
 
 def main() -> None:
@@ -21,17 +31,32 @@ def main() -> None:
     parser.add_argument("--color", help="цвет в формате #RRGGBB")
     parser.add_argument("--font", type=int, choices=(1, 2), help="масштаб шрифта")
     parser.add_argument("--clear", action="store_true", help="очистить экран")
+    parser.add_argument("--monitor-config", action="store_true", help="включить демо-конфигурацию монитора")
+    parser.add_argument("--monitor-values", help='значения, например "cpu=42,ram=63"')
+    parser.add_argument("--display", action="store_true", help="вернуться в текстовый режим")
     args = parser.parse_args()
 
     payload = {}
-    if args.clear:
-        payload["clear"] = True
-    if args.color:
-        payload["color"] = args.color
-    if args.font:
-        payload["font"] = args.font
-    if args.text:
-        payload["text"] = args.text
+    if args.monitor_config:
+        payload = {"mode": "monitor", "config": {"interval": 1000, "metrics": DEMO_METRICS}}
+    elif args.monitor_values:
+        values = {}
+        for pair in args.monitor_values.split(","):
+            key, separator, raw_value = pair.partition("=")
+            if separator and key.strip():
+                values[key.strip()] = float(raw_value)
+        payload = {"mode": "monitor", "values": values}
+    elif args.display:
+        payload = {"mode": "display"}
+    else:
+        if args.clear:
+            payload["clear"] = True
+        if args.color:
+            payload["color"] = args.color
+        if args.font:
+            payload["font"] = args.font
+        if args.text:
+            payload["text"] = args.text
     if not payload:
         parser.error("укажите текст или хотя бы одну команду")
 

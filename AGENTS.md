@@ -6,14 +6,16 @@
 - Сборка: `... run`. Прошивка: `... run -t upload --upload-port COMx`. Монитор: `... device monitor` (115200).
 - Автотестов нет: в `test/` только штатный README PlatformIO. Проверять сборкой, serial-логом и отправкой текста через WS.
 - WS-клиент: `py -3 -m pip install websocket-client`, затем `py -3 tools/ws_send.py <IP> "Привет" --color "#00ff00" --font 2` или `... --clear`.
+- Клиент производительности ПК (WPF/MVVM): `dotnet build client/ShepardPCMonitor.Client.sln -c Release`, запуск — `dotnet run --project client/ShepardPCMonitor.Client/ShepardPCMonitor.Client.csproj`. Если C# Dev Kit задаёт `CustomAfterMicrosoftCommonTargets`, удалите переменную перед сборкой.
 
 ## Устройство
 
-- `setup()/loop()` в `src/main.cpp` делегируют `App`: экраны Setup/Connecting/Display, разбор JSON-команд и вывод текста на TFT.
+- `setup()/loop()` в `src/main.cpp` делегируют `App`: экраны Setup/Connecting/Display/Monitor, разбор JSON-команд и вывод текста на TFT.
+- `src/monitor.cpp` + `include/monitor.h` — режим монитора производительности: конфигурация показателей и их значения приходят по WS от WPF-клиента из `client/`. Общий JSON-парсер — `src/json_lite.cpp`.
 - `src/net.cpp` — единственный владелец Wi-Fi, HTTP (:80), WebSocket (:81), DNS captive portal и NVS; `WebServer` запускается после инициализации Wi-Fi.
 - Wi-Fi настраивается только через веб: AP `Shepard-Setup` со случайным паролем из `config.h`; SSID/пароль/URL обязательно выводятся на TFT и в serial. Сенсор, калибровку и экранную клавиатуру не возвращать.
 - Endpoint'ы: `/` (отправка текста), `/wifi` (смена сети), `GET /scan`, `GET /status`, `POST /connect` (`ssid`, `pass`), `POST /forget`. Креды пишутся в NVS `shepard` только после успешного подключения; при таймауте/потере сети снова поднимается AP-портал.
-- WS-протокол: plain text или JSON с полями `text`, `clear`, `color` (`#RRGGBB`), `font` (1–2); UTF-8 с кириллицей рендерится своим шрифтом.
+- WS-протокол: plain text или JSON с полями `text`, `clear`, `color` (`#RRGGBB`), `font` (1–2); для монитора — `mode:"monitor"` с `config`/`values` и `mode:"display"` для выхода; UTF-8 с кириллицей рендерится своим шрифтом.
 - `include/tft_setup.h` подхватывается TFT_eSPI через `build_flags = -Iinclude` из `platformio.ini`; пины и драйвер меняются только там. `TOUCH_CS` убран намеренно.
 - `include/Font8x16.h` — сгенерированный файл, не редактировать вручную. Перегенерация: `py -3 tools/gen_font.py` (нужны Pillow и `C:/Windows/Fonts/arial.ttf`).
 

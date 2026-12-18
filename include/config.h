@@ -7,7 +7,7 @@
 static const int SCREEN_W = 320;
 static const int SCREEN_H = 240;
 static const int HEADER_H = 24;
-static const int MAIN_HEADER_H = 50;
+static const int MAIN_HEADER_H = 35;
 
 // Цвета RGB565
 static const uint16_t COL_BG       = 0x0000; // чёрный

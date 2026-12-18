@@ -4,12 +4,14 @@
 
 #include "config.h"
 #include "font_render.h"
+#include "json_lite.h"
+#include "monitor.h"
 #include "net.h"
 #include "ui.h"
 
 namespace {
 
-enum class Screen { Setup, Connecting, Display };
+enum class Screen { Setup, Connecting, Display, Monitor };
 
 struct DisplayLine {
   String text;
@@ -25,131 +27,8 @@ struct DisplayMessage {
   DisplayMessage(const String& t, uint16_t c, uint8_t s) : text(t), color(c), scale(s) {}
 };
 
-void appendUtf8(String& out, uint16_t cp) {
-  if (cp < 0x80) {
-    out += static_cast<char>(cp);
-  } else if (cp < 0x800) {
-    out += static_cast<char>(0xC0 | (cp >> 6));
-    out += static_cast<char>(0x80 | (cp & 0x3F));
-  } else {
-    out += static_cast<char>(0xE0 | (cp >> 12));
-    out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
-    out += static_cast<char>(0x80 | (cp & 0x3F));
-  }
-}
-
-int hexDigit(char c) {
-  if (c >= '0' && c <= '9') return c - '0';
-  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-  return -1;
-}
-
-int findJsonKey(const String& json, const char* key) {
-  const String needle = String("\"") + key + "\"";
-  return json.indexOf(needle);
-}
-
-String jsonString(const String& json, const char* key, bool& found) {
-  found = false;
-  int pos = findJsonKey(json, key);
-  if (pos < 0) return "";
-  pos += static_cast<int>(String(key).length()) + 2;
-  pos = json.indexOf(':', pos);
-  if (pos < 0) return "";
-  pos++;
-  while (pos < json.length() && isspace(json[pos])) pos++;
-  if (pos >= json.length() || json[pos] != '"') return "";
-  pos++;
-
-  String result;
-  while (pos < json.length()) {
-    const char c = json[pos++];
-    if (c == '"') {
-      found = true;
-      break;
-    }
-    if (c == '\\' && pos < json.length()) {
-      const char esc = json[pos++];
-      if (esc == 'n') result += '\n';
-      else if (esc == 't') result += '\t';
-      else if (esc == 'r') result += '\r';
-      else if (esc == 'u' && pos + 3 < json.length()) {
-        uint16_t cp = 0;
-        bool ok = true;
-        for (int i = 0; i < 4; i++) {
-          const int d = hexDigit(json[pos + i]);
-          if (d < 0) { ok = false; break; }
-          cp = static_cast<uint16_t>((cp << 4) | d);
-        }
-        if (ok) {
-          pos += 4;
-          appendUtf8(result, cp);
-        }
-      } else {
-        result += esc;
-      }
-    } else {
-      result += c;
-    }
-  }
-  return result;
-}
-
-bool jsonBool(const String& json, const char* key, bool& found) {
-  found = false;
-  int pos = findJsonKey(json, key);
-  if (pos < 0) return false;
-  pos = json.indexOf(':', pos + static_cast<int>(String(key).length()) + 2);
-  if (pos < 0) return false;
-  pos++;
-  while (pos < json.length() && isspace(json[pos])) pos++;
-  if (json.substring(pos, pos + 4) == "true") {
-    found = true;
-    return true;
-  }
-  if (json.substring(pos, pos + 5) == "false") {
-    found = true;
-    return false;
-  }
-  return false;
-}
-
-int jsonInt(const String& json, const char* key, bool& found) {
-  found = false;
-  int pos = findJsonKey(json, key);
-  if (pos < 0) return 0;
-  pos = json.indexOf(':', pos + static_cast<int>(String(key).length()) + 2);
-  if (pos < 0) return 0;
-  pos++;
-  while (pos < json.length() && isspace(json[pos])) pos++;
-  int value = 0;
-  int sign = 1;
-  if (pos < json.length() && json[pos] == '-') { sign = -1; pos++; }
-  bool any = false;
-  while (pos < json.length() && isdigit(json[pos])) {
-    value = value * 10 + (json[pos] - '0');
-    pos++;
-    any = true;
-  }
-  if (!any) return 0;
-  found = true;
-  return value * sign;
-}
-
-uint16_t parseColor(const String& value, uint16_t fallback) {
-  if (value.length() != 7 || value[0] != '#') return fallback;
-  int r = 0, g = 0, b = 0;
-  for (int i = 0; i < 3; i++) {
-    const int h1 = hexDigit(value[1 + i * 2]);
-    const int h2 = hexDigit(value[2 + i * 2]);
-    if (h1 < 0 || h2 < 0) return fallback;
-    if (i == 0) r = (h1 << 4) | h2;
-    else if (i == 1) g = (h1 << 4) | h2;
-    else b = (h1 << 4) | h2;
-  }
-  return static_cast<uint16_t>(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
-}
+// Разбор JSON вынесен в json_lite.* и используется и текстовыми командами,
+// и режимом монитора производительности.
 
 class App {
  public:
@@ -176,9 +55,11 @@ class App {
 
     if (screen_ == Screen::Connecting) {
       drawConnectingDots();
-    } else if (screen_ == Screen::Display && millis() - lastStatus_ > 1000) {
+    } else if ((screen_ == Screen::Display || screen_ == Screen::Monitor) &&
+               millis() - lastStatus_ > 1000) {
       lastStatus_ = millis();
-      drawDisplayHeader();
+      if (screen_ == Screen::Monitor) drawMonitorHeader();
+      else drawDisplayHeader();
     }
   }
 
@@ -186,6 +67,7 @@ class App {
   TFT_eSPI tft_;
   UI ui_;
   NetworkManager net_;
+  MonitorMode monitor_;
 
   Screen screen_ = Screen::Setup;
   uint32_t lastStatus_ = 0;
@@ -202,6 +84,7 @@ class App {
         screen_ = Screen::Setup;
         messages_.clear();
         lines_.clear();
+        monitor_.clear();
         showSetup();
         break;
 
@@ -215,6 +98,7 @@ class App {
         screen_ = Screen::Display;
         messages_.clear();
         lines_.clear();
+        monitor_.clear();
         textColor_ = COL_TEXT;
         textScale_ = 1;
         addMessage("Shepard Display ready", COL_ACCENT, 1);
@@ -295,9 +179,27 @@ class App {
 
   void drawDisplayHeader() {
     tft_.fillRect(0, 0, SCREEN_W, MAIN_HEADER_H, COL_PANEL);
-    ui_.text(4, 2, "Shepard Display", COL_ACCENT);
-    ui_.text(4, 18, "IP: " + net_.ipAddress(), COL_TEXT);
-    ui_.text(4, 34, "WS :81  Clients: " + String(net_.clientCount()), COL_DIM);
+    ui_.text(4, 2, "IP: " + net_.ipAddress(), COL_TEXT);
+    ui_.text(4, 18, "WS :81  Clients: " + String(net_.clientCount()), COL_DIM);
+  }
+
+  void switchToDisplay() {
+    if (screen_ == Screen::Display) return;
+    screen_ = Screen::Display;
+    showDisplay();
+  }
+
+  void showMonitor() {
+    ui_.clear();
+    drawMonitorHeader();
+    monitor_.drawBody(tft_, ui_);
+  }
+
+  void drawMonitorHeader() {
+    tft_.fillRect(0, 0, SCREEN_W, MAIN_HEADER_H, COL_PANEL);
+    ui_.text(4, 2, "PC Monitor", COL_ACCENT);
+    ui_.text(4, 18, "IP: " + net_.ipAddress() + "  WS: " + String(net_.clientCount()),
+             COL_DIM);
   }
 
   void rebuildLines() {
@@ -334,27 +236,72 @@ class App {
   }
 
   void handleIncoming(const String& payload) {
-    if (payload.length() >= 2 && payload[0] == '{' && payload[payload.length() - 1] == '}') {
-      bool found = false;
-      const bool clear = jsonBool(payload, "clear", found);
-      const String text = jsonString(payload, "text", found);
-      const String color = jsonString(payload, "color", found);
-      bool fontFound = false;
-      const int fontValue = jsonInt(payload, "font", fontFound);
-
-      if (clear) {
-        messages_.clear();
-        lines_.clear();
-      }
-      if (color.length()) textColor_ = parseColor(color, textColor_);
-      if (fontFound) {
-        textScale_ = (fontValue >= 1 && fontValue <= 2) ? static_cast<uint8_t>(fontValue) : 1;
-      }
-      if (text.length()) addMessage(text, textColor_, textScale_);
-      else if ((clear || color.length() || fontFound) && screen_ == Screen::Display) drawBody();
+    const bool isJson = payload.length() >= 2 && payload[0] == '{' &&
+                        payload[payload.length() - 1] == '}';
+    if (!isJson) {
+      switchToDisplay();
+      addMessage(payload, textColor_, textScale_);
       return;
     }
-    addMessage(payload, textColor_, textScale_);
+
+    bool modeFound = false;
+    const String mode = jsonString(payload, "mode", modeFound);
+
+    if (modeFound && mode == "monitor") {
+      bool configFound = false;
+      const String config = jsonObject(payload, "config", configFound);
+      if (configFound) {
+        if (monitor_.applyConfig(config)) {
+          screen_ = Screen::Monitor;
+          showMonitor();
+        } else {
+          switchToDisplay();
+        }
+        return;
+      }
+
+      bool valuesFound = false;
+      const String values = jsonObject(payload, "values", valuesFound);
+      if (valuesFound) {
+        if (monitor_.applyValues(values) && screen_ == Screen::Monitor) {
+          monitor_.drawBody(tft_, ui_);
+        }
+        return;
+      }
+
+      if (screen_ != Screen::Monitor) {
+        screen_ = Screen::Monitor;
+        showMonitor();
+      }
+      return;
+    }
+
+    if (modeFound && mode == "display") {
+      switchToDisplay();
+      return;
+    }
+
+    // Текстовые команды всегда возвращают экран в текстовый режим.
+    switchToDisplay();
+    bool clearFound = false;
+    const bool clear = jsonBool(payload, "clear", clearFound);
+    bool colorFound = false;
+    const String color = jsonString(payload, "color", colorFound);
+    bool fontFound = false;
+    const int fontValue = jsonInt(payload, "font", fontFound);
+    bool textFound = false;
+    const String text = jsonString(payload, "text", textFound);
+
+    if (clear) {
+      messages_.clear();
+      lines_.clear();
+    }
+    if (colorFound && color.length()) textColor_ = parseColor(color, textColor_);
+    if (fontFound) {
+      textScale_ = (fontValue >= 1 && fontValue <= 2) ? static_cast<uint8_t>(fontValue) : 1;
+    }
+    if (textFound && text.length()) addMessage(text, textColor_, textScale_);
+    else if (clear || colorFound || fontFound) drawBody();
   }
 };
 
