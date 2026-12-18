@@ -5,6 +5,8 @@
 
 #include "config.h"
 
+class TFT_eSPI;
+
 // Настройки внешнего вида дисплея: тема, layout, шапка, фон.
 // Приходят по WebSocket командой {"mode":"ui",...} от WPF-клиента или
 // со страницы /ui, хранятся в NVS (ключ "ui") в формате JSON команды.
@@ -33,6 +35,10 @@ struct UiSettings {
   uint16_t dispFg;
   int dispScale; // 1 | 2
 
+  // Поворот всего изображения на дисплее, градусы: 0 | 90 | 180 | 270
+  // (0 — альбом 320x240 как по умолчанию; 90/270 — портрет 240x320).
+  int dispRotation;
+
   // Фон-изображение из SpriteStore (общий для обоих режимов).
   bool bgEnabled;
   int bgSlot; // 0..3
@@ -55,5 +61,9 @@ struct UiSettings {
 
 // Единственный экземпляр на всё приложение.
 UiSettings& ui_settings();
+
+// Применяет ui_settings().dispRotation: TFT_eSPI::setRotation + пересчёт
+// SCREEN_W/SCREEN_H. Вызывать до первой отрисовки и после смены настройки.
+void ui_apply_rotation(TFT_eSPI& tft);
 
 #endif

@@ -153,7 +153,7 @@ MonitorLayout layoutFor(int count) {
 
 void MonitorMode::drawBody(TFT_eSPI& tft, UI& ui) {
   const UiSettings& S = ui_settings();
-  const bool bgOn = S.bgEnabled && sprites.hasBg(S.bgSlot);
+  const bool bgOn = S.bgEnabled && sprites.bgUsable(S.bgSlot);
   const int bodyTop = S.headerEnabled ? MAIN_HEADER_H : 0;
 
   auto eraseArea = [&](int x, int y, int w, int h) {

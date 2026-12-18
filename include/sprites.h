@@ -7,9 +7,10 @@
 
 #include "config.h"
 
-// Хранилище изображений (фон 320x240 и мелкие иконки) в LittleFS.
+// Хранилище изображений (фон размером с экран и мелкие иконки) в LittleFS.
 // Файлы: /bg0.raw ... /bg3.raw, /ic0.raw ... /ic7.raw.
 // Формат: u16le width, u16le height, далее width*height пикселей RGB565 (u16le).
+// Размер фона привязан к текущей ориентации (SCREEN_W x SCREEN_H).
 // Загрузка идёт по WebSocket: JSON-кадр {"mode":"sprite",...}, затем бинарные
 // кадры-чанки, затем {"mode":"sprite_end"} (см. main.cpp).
 class SpriteStore {
@@ -30,6 +31,10 @@ class SpriteStore {
   bool ready() const { return mounted_; }
   bool hasBg(int slot) const;
   bool hasIcon(int slot) const;
+
+  // Фон реально отрисуем: файл цел и его w/h совпадают с текущим экраном
+  // (после смены поворота старый альбомный фон в портрет не годится).
+  bool bgUsable(int slot) const;
 
   // Рисует область фона (x,y,w,h в координатах экрана) из файла слота.
   // Полоса стрипа кэшируется в RAM, повторные стирания ячеек дёшевы.
@@ -55,6 +60,10 @@ class SpriteStore {
   bool mounted_ = false;
   bool bgPresent_[SPRITE_BG_SLOTS] = {false};
   bool iconPresent_[SPRITE_ICON_SLOTS] = {false};
+  // Размеры фона из заголовка файла (заполняются в begin()/endUpload()).
+  int bgW_[SPRITE_BG_SLOTS] = {0};
+  int bgH_[SPRITE_BG_SLOTS] = {0};
+  uint32_t bgPixels_[SPRITE_BG_SLOTS] = {0};
 
   // Состояние загрузки.
   bool uploading_ = false;
@@ -69,8 +78,8 @@ class SpriteStore {
   int uploadW_ = 0;
   int uploadH_ = 0;
 
-  // Кэш полосы фона.
-  uint16_t strip_[SCREEN_W * kStripRows];
+  // Кэш полосы фона: ширина из файла, буфер — под длинную сторону панели.
+  uint16_t strip_[PANEL_SIDE_LONG * kStripRows];
   int stripSlot_ = -1;
   int stripFirstRow_ = -1;
   int stripRows_ = 0;

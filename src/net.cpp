@@ -238,7 +238,7 @@ input[type=file]{font-size:13px;color:#91a0b5;max-width:100%}
 button{background:#2563a6;color:#fff;border:0;border-radius:6px;padding:9px 14px;
  cursor:pointer;font-size:14px}
 button.secondary{background:#394356}
-canvas#prev{border:1px solid #2c374a;border-radius:6px;image-rendering:pixelated;background:#000}
+canvas#prev{border:1px solid #2c374a;border-radius:6px;image-rendering:pixelated;background:#000;max-width:100%;height:auto}
 .hint{font-size:12px;color:#71829a;line-height:1.5}
 #prog{font-size:12px;color:#5ce08a}
 </style>
@@ -256,7 +256,7 @@ canvas#prev{border:1px solid #2c374a;border-radius:6px;image-rendering:pixelated
     <div class="hint">Настройки применяются к плате сразу при изменении.</div>
   </div>
   <div class="card">
-    <b>Фон 320×240</b>
+    <b>Фон экрана</b>
     <div class="row">
       <label class="checkbox"><input type="checkbox" id="bgEn">Включить фон</label>
       <label class="checkbox">Слот <select id="bgSlot"></select></label>
@@ -318,6 +318,21 @@ canvas#prev{border:1px solid #2c374a;border-radius:6px;image-rendering:pixelated
     </div>
   </div>
   <div class="card">
+    <b>Поворот экрана</b>
+    <div class="row">
+      <label class="f">Углы
+        <select id="dRot">
+          <option value="0">0° (320×240)</option>
+          <option value="90">90° (240×320)</option>
+          <option value="180">180° (320×240)</option>
+          <option value="270">270° (240×320)</option>
+        </select>
+      </label>
+    </div>
+    <div class="hint">Поворот применяется ко всему изображению на дисплее.
+      Фон под 90°/270° нужно загрузить заново — под размер 240×320.</div>
+  </div>
+  <div class="card">
     <b>Шапка</b>
     <div class="row">
       <label class="checkbox"><input type="checkbox" id="hEn">Показывать</label>
@@ -347,7 +362,7 @@ const S = {
          accent:'#00ffff',track:'#1a4040'},
   layout:{columns:1,rowStyle:'bar'},
   header:{enabled:true,title:'PC Monitor',showIp:true,showClients:true,logo:-1},
-  display:{fg:'#ffffff',scale:1},
+  display:{fg:'#ffffff',scale:1,rotation:0},
   background:{enabled:false,slot:0}
 };
 let have = {bg:[false,false,false,false], icon:[false,false,false,false,false,false,false,false]};
@@ -409,6 +424,7 @@ function fillForm(){
   $('hCl').checked = S.header.showClients; $('hTitle').value = S.header.title;
   $('logo').value = String(S.header.logo);
   $('dFg').value = S.display.fg; $('dScale').value = String(S.display.scale);
+  $('dRot').value = String(S.display.rotation);
   $('bgEn').checked = S.background.enabled; $('bgSlot').value = String(S.background.slot);
 }
 
@@ -422,6 +438,7 @@ function readForm(){
   S.header.showClients = $('hCl').checked; S.header.title = $('hTitle').value.slice(0,24);
   S.header.logo = +$('logo').value;
   S.display.fg = $('dFg').value; S.display.scale = +$('dScale').value;
+  S.display.rotation = +$('dRot').value;
   S.background.enabled = $('bgEn').checked; S.background.slot = +$('bgSlot').value;
 }
 
@@ -435,14 +452,22 @@ document.querySelectorAll('input,select').forEach(el => {
 });
 $('bright').addEventListener('input', () => $('brightVal').textContent = $('bright').value + '%');
 
+function screenSize(){
+  return (S.display.rotation === 90 || S.display.rotation === 270) ? [240, 320] : [320, 240];
+}
+
 function updatePreview(){
   const c = $('prev'), x = c.getContext('2d');
-  x.fillStyle = S.theme.bg; x.fillRect(0, 0, 320, 240);
-  if (S.background.enabled && bgImgs[S.background.slot])
-    x.drawImage(bgImgs[S.background.slot], 0, 0, 320, 240);
+  const [W, H] = screenSize();
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  x.fillStyle = S.theme.bg; x.fillRect(0, 0, W, H);
+  const bg = bgImgs[S.background.slot];
+  // Фон применим, только если загружен под текущую ориентацию (см. bgUsable на плате).
+  if (S.background.enabled && bg && bg.width === W && bg.height === H)
+    x.drawImage(bg, 0, 0, W, H);
   let top = 2;
   if (S.header.enabled) {
-    x.fillStyle = S.theme.panel; x.fillRect(0, 0, 320, 35);
+    x.fillStyle = S.theme.panel; x.fillRect(0, 0, W, 35);
     let tx = 6;
     if (S.header.logo >= 0 && icImgs[S.header.logo]) {
       x.drawImage(icImgs[S.header.logo], 5, 2, 16, 16); tx = 25;
@@ -456,8 +481,8 @@ function updatePreview(){
     x.fillText(parts.join('   '), 6, 28);
     top = 38;
   }
-  const cols = S.layout.columns, rows = Math.ceil(4 / cols), rh = Math.floor((238 - top) / rows);
-  const cw = cols === 2 ? (320 - 12) / 2 : 312;
+  const cols = S.layout.columns, rows = Math.ceil(4 / cols), rh = Math.floor((H - 2 - top) / rows);
+  const cw = cols === 2 ? (W - 12) / 2 : W - 8;
   const names = ['CPU','GPU','RAM','Диск'];
   const vals = ['42%','71%','63.5%','88 MB/s'];
   const fr = [0.42, 0.71, 0.635, 0.88];
@@ -529,7 +554,7 @@ async function uploadImage(kind, slot, w, h, srcEl, progEl){
 }
 function cvImg(cv){ const im = new Image(); im.src = cv.toDataURL(); return im; }
 
-$('bgUp').onclick = () => uploadImage('bg', +$('bgSlot').value, 320, 240, $('bgFile'), $('prog'));
+$('bgUp').onclick = () => { const [W, H] = screenSize(); uploadImage('bg', +$('bgSlot').value, W, H, $('bgFile'), $('prog')); };
 $('icUp').onclick = () => uploadImage('icon', +$('icSlot').value, +$('icSize').value, +$('icSize').value, $('icFile'), $('prog'));
 $('reset').onclick = () => {
   if (!confirm('Вернуть цвета и раскладку к заводским?')) return;

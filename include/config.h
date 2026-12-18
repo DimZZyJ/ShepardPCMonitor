@@ -3,9 +3,15 @@
 
 #include <Arduino.h>
 
-// Экран в горизонтальной ориентации (TFT_eSPI setRotation(1))
-static const int SCREEN_W = 320;
-static const int SCREEN_H = 240;
+// Логический размер экрана: зависит от поворота (ui_apply_rotation в ui_settings.cpp),
+// после загрузки прошивки — горизонтальная ориентация (TFT_eSPI setRotation(1)).
+extern int SCREEN_W;
+extern int SCREEN_H;
+
+// Нативная матрица панели: длинная сторона 320, короткая 240.
+static const int PANEL_SIDE_LONG = 320;
+static const int PANEL_SIDE_SHORT = 240;
+
 static const int HEADER_H = 24;
 static const int MAIN_HEADER_H = 35;
 
@@ -45,8 +51,6 @@ static const int UI_MAX_TITLE_LEN = 20;        // глифов в заголов
 static const int SPRITE_BG_SLOTS = 4;          // /bg0.raw ... /bg3.raw
 static const int SPRITE_ICON_SLOTS = 8;        // /ic0.raw ... /ic7.raw
 static const int SPRITE_ICON_MAX = 32;         // сторона иконки, шапка 35 px
-static const uint32_t SPRITE_BG_BYTES =
-    4 + static_cast<uint32_t>(SCREEN_W) * SCREEN_H * 2; // заголовок + пиксели
 static const uint32_t SPRITE_UPLOAD_TIMEOUT_MS = 30000; // висячая загрузка
 
 #endif

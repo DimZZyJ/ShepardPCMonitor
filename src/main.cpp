@@ -40,7 +40,7 @@ class App {
     Serial.begin(115200);
     Serial.println("[BOOT] setup start");
     tft_.init();
-    tft_.setRotation(1);  // горизонтальная ориентация: 320x240
+    tft_.setRotation(1);  // базовая горизонтальная ориентация: 320x240
     tft_.fillScreen(COL_BG);
     Serial.printf("[TFT] init done size=%dx%d\n", tft_.width(), tft_.height());
     tft_.fillRect(0, 0, 16, 16, TFT_RED);
@@ -50,6 +50,7 @@ class App {
 
     sprites.begin();
     ui_settings().loadNvs();
+    ui_apply_rotation(tft_);  // ориентация из NVS до первой отрисовки экранов
 
     net_.begin([this](NetworkManager::State state) { onStateChange(state); },
                [this](const String& text) { handleIncoming(text); },
@@ -124,51 +125,73 @@ class App {
     ui_.clear();
     ui_.header("Wi-Fi настройка");
 
-    // Левая колонка: как подключиться к точке доступа.
-    ui_.text(6, 32, "1. Подключитесь", COL_DIM);
-    ui_.text(6, 48, "   к точке доступа", COL_DIM);
-    ui_.text(6, 68, "SSID:", COL_DIM);
-    ui_.textBg(46, 68, fontEllipsize(net_.apSsid(), 12) + "   ", COL_ACCENT, COL_BG);
-    ui_.text(6, 88, "Пароль:", COL_DIM);
-    ui_.textBg(66, 88, net_.apPassword() + "   ", COL_WARN, COL_BG);
-    ui_.text(6, 112, "2. Откройте в", COL_DIM);
-    ui_.text(6, 128, "   браузере:", COL_DIM);
-    ui_.textBg(6, 148, "http://" + net_.ipAddress() + "/ ", COL_ACCENT, COL_BG);
+    if (SCREEN_W >= 300) {
+      // Альбом 320x240: две колонки — инструкция слева, статус справа.
+      ui_.text(6, 32, "1. Подключитесь", COL_DIM);
+      ui_.text(6, 48, "   к точке доступа", COL_DIM);
+      ui_.text(6, 68, "SSID:", COL_DIM);
+      ui_.textBg(46, 68, fontEllipsize(net_.apSsid(), 12) + "   ", COL_ACCENT, COL_BG);
+      ui_.text(6, 88, "Пароль:", COL_DIM);
+      ui_.textBg(66, 88, net_.apPassword() + "   ", COL_WARN, COL_BG);
+      ui_.text(6, 112, "2. Откройте в", COL_DIM);
+      ui_.text(6, 128, "   браузере:", COL_DIM);
+      ui_.textBg(6, 148, "http://" + net_.ipAddress() + "/ ", COL_ACCENT, COL_BG);
 
-    tft_.drawFastVLine(170, 28, 204, COL_PANEL2);
+      tft_.drawFastVLine(170, 28, 204, COL_PANEL2);
 
-    // Правая колонка: выбор сети и статус.
-    const int rx = 178;
-    ui_.text(rx, 32, "3. Выберите сеть", COL_DIM);
-    ui_.text(rx, 48, "   и введите", COL_DIM);
-    ui_.text(rx, 64, "   её пароль", COL_DIM);
-    ui_.text(rx, 92, "Статус:", COL_DIM);
+      const int rx = 178;
+      ui_.text(rx, 32, "3. Выберите сеть", COL_DIM);
+      ui_.text(rx, 48, "   и введите", COL_DIM);
+      ui_.text(rx, 64, "   её пароль", COL_DIM);
+      ui_.text(rx, 92, "Статус:", COL_DIM);
+      drawSetupStatus(rx, 110, 17);
+    } else {
+      // Портрет 240x320: одна колонка, шаги друг под другом.
+      ui_.text(6, 32, "1. Подключитесь", COL_DIM);
+      ui_.text(6, 48, "   к точке доступа", COL_DIM);
+      ui_.text(6, 68, "SSID:", COL_DIM);
+      ui_.textBg(46, 68, fontEllipsize(net_.apSsid(), 24) + "   ", COL_ACCENT, COL_BG);
+      ui_.text(6, 88, "Пароль:", COL_DIM);
+      ui_.textBg(66, 88, net_.apPassword() + "   ", COL_WARN, COL_BG);
+      ui_.text(6, 112, "2. Откройте в", COL_DIM);
+      ui_.text(6, 128, "   браузере:", COL_DIM);
+      ui_.textBg(6, 148, "http://" + net_.ipAddress() + "/ ", COL_ACCENT, COL_BG);
+      ui_.text(6, 172, "3. Выберите сеть", COL_DIM);
+      ui_.text(6, 188, "   и введите её пароль", COL_DIM);
+      ui_.text(6, 212, "Статус:", COL_DIM);
+      drawSetupStatus(6, 230, 28);
+    }
+  }
 
+  void drawSetupStatus(int x, int y, int maxGlyphs) {
     const String error = net_.statusText();
-    int y = 110;
     if (error.length()) {
-      for (const String& line : fontWrap(error, 17)) {
-        if (y > 204) break;
-        ui_.text(rx, y, line, COL_ERR);
+      for (const String& line : fontWrap(error, maxGlyphs)) {
+        if (y > SCREEN_H - 16) break;
+        ui_.text(x, y, line, COL_ERR);
         y += 16;
       }
-    } else {
-      ui_.text(rx, y, "Ожидание", COL_DIM);
-      ui_.text(rx, y + 16, "подключения...", COL_DIM);
-      ui_.text(rx, y + 46, "Пароль точки", COL_DIM);
-      ui_.text(rx, y + 62, "доступа", COL_DIM);
-      ui_.text(rx, y + 78, "случайный", COL_DIM);
-      ui_.text(rx, y + 94, "каждый раз.", COL_DIM);
+      return;
+    }
+    struct Hint { int dy; const char* text; };
+    static const Hint kHints[] = {
+        {0, "Ожидание"},          {16, "подключения..."}, {46, "Пароль точки"},
+        {62, "доступа"},          {78, "случайный"},      {94, "каждый раз."},
+    };
+    for (const Hint& h : kHints) {
+      if (y + h.dy > SCREEN_H - 16) break;
+      ui_.text(x, y + h.dy, h.text, COL_DIM);
     }
   }
 
   void showConnecting() {
     ui_.clear();
     ui_.header("Wi-Fi");
+    const int maxGlyphs = (SCREEN_W - 12) / FONT_CHAR_W;
     ui_.centeredText(SCREEN_W / 2, 56, "Подключение к", COL_DIM);
-    ui_.centeredText(SCREEN_W / 2, 84, fontEllipsize(net_.connectingSsid(), 36), COL_ACCENT);
-    ui_.text(8, 196, "Если подключение не удастся,", COL_DIM);
-    ui_.text(8, 212, "откроется веб-портал", COL_DIM);
+    ui_.centeredText(SCREEN_W / 2, 84, fontEllipsize(net_.connectingSsid(), maxGlyphs), COL_ACCENT);
+    ui_.text(8, SCREEN_H - 44, "Если подключение не удастся,", COL_DIM);
+    ui_.text(8, SCREEN_H - 28, "откроется веб-портал", COL_DIM);
     dotsTime_ = millis();
   }
 
@@ -242,10 +265,13 @@ class App {
     }
     textColor_ = ui_settings().dispFg;
     textScale_ = static_cast<uint8_t>(ui_settings().dispScale);
+    ui_apply_rotation(tft_);  // меняет SCREEN_W/SCREEN_H — ниже полный перерисов
     headerLine1_ = headerLine2_ = "";
     monitor_.invalidate();
     if (screen_ == Screen::Monitor) showMonitor();
     else if (screen_ == Screen::Display) showDisplay();
+    else if (screen_ == Screen::Setup) showSetup();
+    else if (screen_ == Screen::Connecting) showConnecting();
   }
 
   void startSpriteUpload(const String& payload) {
@@ -342,7 +368,7 @@ class App {
   void drawBody() {
     const UiSettings& S = ui_settings();
     const int bodyTop = S.headerEnabled ? MAIN_HEADER_H : 0;
-    if (S.bgEnabled && sprites.hasBg(S.bgSlot)) {
+    if (S.bgEnabled && sprites.bgUsable(S.bgSlot)) {
       sprites.drawBgRegion(tft_, 0, bodyTop, SCREEN_W, SCREEN_H - bodyTop, S.bgSlot);
     } else {
       tft_.fillRect(0, bodyTop, SCREEN_W, SCREEN_H - bodyTop, S.colBg);

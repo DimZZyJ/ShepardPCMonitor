@@ -45,6 +45,7 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
     private int _uiLogo = -1;
     private string _uiDisplayFg = "#FFFFFF";
     private int _uiDisplayScale = 1;
+    private int _uiDisplayRotation;
     private bool _uiBgEnabled;
     private int _uiBgSlot;
     private string _backgroundFile = "";
@@ -191,6 +192,7 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
 
     public int UiColumns { get => _uiColumns; set { if (SetProperty(ref _uiColumns, Math.Clamp(value, 1, 2))) Save(); } }
     public int UiDisplayScale { get => _uiDisplayScale; set { if (SetProperty(ref _uiDisplayScale, Math.Clamp(value, 1, 2))) Save(); } }
+    public int UiDisplayRotation { get => _uiDisplayRotation; set { if (SetProperty(ref _uiDisplayRotation, NormalizeRotation(value))) Save(); } }
     public int UiLogo { get => _uiLogo; set { if (SetProperty(ref _uiLogo, Math.Clamp(value, -1, 7))) Save(); } }
     public int UiBgSlot { get => _uiBgSlot; set { if (SetProperty(ref _uiBgSlot, Math.Clamp(value, 0, 3))) Save(); } }
     public int Brightness { get => _brightness; set { if (SetProperty(ref _brightness, Math.Clamp(value, 20, 100))) Save(); } }
@@ -205,7 +207,11 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
     public int UiColumnsIndex { get => UiColumns - 1; set => UiColumns = value + 1; }
     public int UiRowStyleIndex { get => UiBigValue ? 1 : 0; set => UiBigValue = value == 1; }
     public int UiDisplayScaleIndex { get => UiDisplayScale - 1; set => UiDisplayScale = value + 1; }
+    public int UiDisplayRotationIndex { get => NormalizeRotation(UiDisplayRotation) / 90; set => UiDisplayRotation = value * 90; }
     public int UiLogoIndex { get => UiLogo + 1; set => UiLogo = value - 1; }
+
+    // Прошивка принимает только кратные 90; прочее считываем как 0.
+    private static int NormalizeRotation(int degrees) => degrees is 90 or 180 or 270 ? degrees : 0;
 
     private void ApplyUiSection(UiSection ui)
     {
@@ -225,6 +231,7 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         UiLogo = ui.Header.Logo;
         UiDisplayFg = ui.Display.Fg;
         UiDisplayScale = ui.Display.Scale;
+        UiDisplayRotation = ui.Display.Rotation;
         UiBgEnabled = ui.Background.Enabled;
         UiBgSlot = ui.Background.Slot;
         BackgroundFile = ui.BackgroundFile;
@@ -248,7 +255,10 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
             Enabled = UiHeaderEnabled, Title = UiHeaderTitle, ShowIp = UiShowIp,
             ShowClients = UiShowClients, Logo = UiLogo,
         },
-        Display = new UiDisplay { Fg = UiDisplayFg, Scale = UiDisplayScale },
+        Display = new UiDisplay
+        {
+            Fg = UiDisplayFg, Scale = UiDisplayScale, Rotation = NormalizeRotation(UiDisplayRotation),
+        },
         Background = new UiBackground { Enabled = UiBgEnabled, Slot = UiBgSlot },
         BackgroundFile = BackgroundFile,
         Brightness = Brightness,
@@ -264,7 +274,7 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
             layout = new { columns = UiColumns, rowStyle = UiBigValue ? "big" : "bar" },
             header = new { enabled = UiHeaderEnabled, title = UiHeaderTitle, showIp = UiShowIp,
                            showClients = UiShowClients, logo = UiLogo },
-            display = new { fg = UiDisplayFg, scale = UiDisplayScale },
+            display = new { fg = UiDisplayFg, scale = UiDisplayScale, rotation = NormalizeRotation(UiDisplayRotation) },
             background = new { enabled = UiBgEnabled, slot = UiBgSlot },
         };
         return JsonSerializer.Serialize(new { mode = "ui", ui });
@@ -307,7 +317,10 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         try
         {
             // WPF-классы рисования привязаны к UI-потоку, кодирование быстрое.
-            var pixels = SpriteUploader.Encode(BackgroundFile, 320, 240, Brightness / 100.0);
+            // Фон обязан совпадать с текущей ориентацией экрана платы (проверка в sprites.cpp).
+            var portrait = NormalizeRotation(UiDisplayRotation) is 90 or 270;
+            var (bw, bh) = portrait ? (240, 320) : (320, 240);
+            var pixels = SpriteUploader.Encode(BackgroundFile, bw, bh, Brightness / 100.0);
             await SpriteUploader.UploadAsync(_socket, "bg", UiBgSlot, pixels, () => WaitForSpriteAsync());
             UiBgEnabled = true;
             await _socket.SendAsync(BuildUiMessage());

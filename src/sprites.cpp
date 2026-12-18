@@ -26,11 +26,11 @@ bool SpriteStore::begin() {
   if (!mounted_) return false;
 
   for (int i = 0; i < SPRITE_BG_SLOTS; i++) {
-    File f = LittleFS.open(kBgPaths[i], "r");
-    if (f) {
-      bgPresent_[i] = f.size() == SPRITE_BG_BYTES;
-      f.close();
-    }
+    // Размер фона проверяем по заголовку файла: он должен влезать в стрип-буфер
+    // (ширина не больше длинной стороны панели), соответствие экрану — в bgUsable.
+    const bool ok = loadHeader(kBgPaths[i], bgW_[i], bgH_[i], bgPixels_[i]) &&
+                    bgW_[i] <= PANEL_SIDE_LONG;
+    bgPresent_[i] = ok;
   }
   for (int i = 0; i < SPRITE_ICON_SLOTS; i++) {
     File f = LittleFS.open(kIconPaths[i], "r");
@@ -70,6 +70,10 @@ bool SpriteStore::hasBg(int slot) const {
   return slot >= 0 && slot < SPRITE_BG_SLOTS && bgPresent_[slot];
 }
 
+bool SpriteStore::bgUsable(int slot) const {
+  return hasBg(slot) && bgW_[slot] == SCREEN_W && bgH_[slot] == SCREEN_H;
+}
+
 bool SpriteStore::hasIcon(int slot) const {
   return slot >= 0 && slot < SPRITE_ICON_SLOTS && iconPresent_[slot];
 }
@@ -91,10 +95,10 @@ bool SpriteStore::beginUpload(const String& kind, int slot, int w, int h, uint32
   uint32_t expected = 0;
   if (kind == "bg") {
     if (w != SCREEN_W || h != SCREEN_H) {
-      error = "bg must be 320x240";
+      error = "bg must be " + String(SCREEN_W) + "x" + String(SCREEN_H);
       return false;
     }
-    expected = SPRITE_BG_BYTES;
+    expected = 4 + static_cast<uint32_t>(w) * h * 2;
   } else {
     if (w < 1 || h < 1 || w > SPRITE_ICON_MAX || h > SPRITE_ICON_MAX) {
       error = "icon too large";
@@ -181,7 +185,12 @@ bool SpriteStore::endUpload(String& error) {
     return false;
   }
 
-  if (uploadKind_ == 0) bgPresent_[uploadSlot_] = true;
+  if (uploadKind_ == 0) {
+    bgPresent_[uploadSlot_] = true;
+    bgW_[uploadSlot_] = uploadW_;
+    bgH_[uploadSlot_] = uploadH_;
+    stripSlot_ = -1;  // фон перезаписан — кэш стрипа протух
+  }
   if (uploadKind_ == 1) iconPresent_[uploadSlot_] = true;
   Serial.printf("[FS] Спрайт загружен: %s (%u байт)\n", uploadPath_.c_str(), uploadRecv_);
   uploadSlot_ = -1;
@@ -191,27 +200,34 @@ bool SpriteStore::endUpload(String& error) {
 bool SpriteStore::ensureStrip(int slot, int firstRow) {
   if (stripSlot_ == slot && stripFirstRow_ == firstRow) return stripRows_ > 0;
 
-  const int rows = min(kStripRows, SCREEN_H - firstRow);
   File f = LittleFS.open(kBgPaths[slot], "r");
-  if (!f || rows <= 0) {
+  uint8_t head[4];
+  if (!f || f.read(head, 4) != 4) {
+    stripSlot_ = stripFirstRow_ = stripRows_ = -1;
+    if (f) f.close();
+    return false;
+  }
+  // Строки файла идут с шириной из заголовка: после смены ориентации экрана
+  // она отличается от SCREEN_W, но bgUsable это пары не допускает.
+  const int fw = readU16LE(head);
+  const int fh = readU16LE(head + 2);
+  const int rows = (fw < 1 || fw > PANEL_SIDE_LONG) ? 0 : min(kStripRows, fh - firstRow);
+  if (rows <= 0 || !f.seek(4 + static_cast<size_t>(firstRow) * fw * 2)) {
+    f.close();
     stripSlot_ = stripFirstRow_ = stripRows_ = -1;
     return false;
   }
-  if (!f.seek(4 + static_cast<size_t>(firstRow) * SCREEN_W * 2)) {
-    f.close();
-    return false;
-  }
   const size_t got = f.read(reinterpret_cast<uint8_t*>(strip_),
-                            static_cast<size_t>(rows) * SCREEN_W * 2);
+                            static_cast<size_t>(rows) * fw * 2);
   f.close();
   stripSlot_ = slot;
   stripFirstRow_ = firstRow;
-  stripRows_ = (got == static_cast<size_t>(rows) * SCREEN_W * 2) ? rows : 0;
+  stripRows_ = (got == static_cast<size_t>(rows) * fw * 2) ? rows : 0;
   return stripRows_ > 0;
 }
 
 bool SpriteStore::drawBgRegion(TFT_eSPI& tft, int x, int y, int w, int h, int slot) {
-  if (!hasBg(slot) || w <= 0 || h <= 0) return false;
+  if (!bgUsable(slot) || w <= 0 || h <= 0) return false;
 
   int x1 = x;
   int x2 = x + w;

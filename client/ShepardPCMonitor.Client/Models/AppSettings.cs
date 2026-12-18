@@ -78,6 +78,8 @@ public sealed class UiDisplay
 {
     public string Fg { get; set; } = "#FFFFFF";
     public int Scale { get; set; } = 1;
+    /// <summary>Поворот всего изображения на дисплее: 0, 90, 180 или 270 градусов.</summary>
+    public int Rotation { get; set; }
 }
 
 public sealed class UiBackground

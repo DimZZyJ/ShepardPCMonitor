@@ -1,9 +1,14 @@
 #include "ui_settings.h"
 
 #include <Preferences.h>
+#include <TFT_eSPI.h>
 
 #include "config.h"
 #include "json_lite.h"
+
+// Логический размер экрана — обновляется в ui_apply_rotation().
+int SCREEN_W = PANEL_SIDE_LONG;
+int SCREEN_H = PANEL_SIDE_SHORT;
 
 namespace {
 
@@ -58,6 +63,7 @@ void UiSettings::resetDefaults() {
 
   dispFg = COL_TEXT;
   dispScale = 1;
+  dispRotation = 0;
 
   bgEnabled = false;
   bgSlot = 0;
@@ -107,6 +113,9 @@ bool UiSettings::applyFromJson(const String& scope) {
   if (found) {
     dispFg = readColor(display, "fg", dispFg);
     dispScale = readInt(display, "scale", dispScale, 1, 2);
+    const int rot = readInt(display, "rotation", dispRotation, 0, 360);
+    // Только прямые углы; 360 нормализуем в 0.
+    if (rot % 90 == 0) dispRotation = rot % 360;
   }
 
   const String background = jsonObject(scope, "background", found);
@@ -136,7 +145,8 @@ String UiSettings::toJson() const {
          ",\"showClients\":" + String(showClients ? "true" : "false") +
          ",\"logo\":" + String(headerLogo) + "},";
   out += "\"display\":{\"fg\":\"" + hexColor(dispFg) +
-         "\",\"scale\":" + String(dispScale) + "},";
+         "\",\"scale\":" + String(dispScale) +
+         ",\"rotation\":" + String(dispRotation) + "},";
   out += "\"background\":{\"enabled\":" + String(bgEnabled ? "true" : "false") +
          ",\"slot\":" + String(bgSlot) + "}}";
   return out;
@@ -167,4 +177,21 @@ void UiSettings::clearNvs() {
 UiSettings& ui_settings() {
   static UiSettings instance;
   return instance;
+}
+
+void ui_apply_rotation(TFT_eSPI& tft) {
+  // Градусы -> режим TFT_eSPI; отсчёт от базового альбомного mode 1.
+  int mode;
+  switch (ui_settings().dispRotation) {
+    case 90: mode = 2; break;
+    case 180: mode = 3; break;
+    case 270: mode = 0; break;
+    default: mode = 1; break;
+  }
+  if (tft.getRotation() != mode) {
+    tft.setRotation(mode);
+    SCREEN_W = tft.width();
+    SCREEN_H = tft.height();
+    Serial.printf("[TFT] Поворот %d grad, экран %dx%d\n", ui_settings().dispRotation, SCREEN_W, SCREEN_H);
+  }
 }

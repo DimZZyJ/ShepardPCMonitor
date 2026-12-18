@@ -26,11 +26,12 @@ DEMO_METRICS = [
 ]
 
 # Демонстрационная кастомизация: тёмно-синяя тема, 2 колонки, свой заголовок.
+# display.rotation — 0 | 90 | 180 | 270 градусов (только кратные 90).
 DEMO_UI = {
     "theme": {"bg": "#04101e", "panel": "#0a2038", "text": "#e8f4ff", "accent": "#4fd6ff"},
     "layout": {"columns": 2, "rowStyle": "bar"},
     "header": {"enabled": True, "title": "Shepard PC", "showIp": True, "showClients": True},
-    "display": {"fg": "#e8f4ff", "scale": 1},
+    "display": {"fg": "#e8f4ff", "scale": 1, "rotation": 0},
 }
 
 

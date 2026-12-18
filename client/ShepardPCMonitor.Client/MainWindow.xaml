@@ -222,6 +222,12 @@
             <sys:String>×1</sys:String>
             <sys:String>×2</sys:String>
         </x:Array>
+        <x:Array x:Key="RotationList" Type="sys:String">
+            <sys:String>0° (320×240)</sys:String>
+            <sys:String>90° (240×320)</sys:String>
+            <sys:String>180° (перевёрнут)</sys:String>
+            <sys:String>270° (240×320)</sys:String>
+        </x:Array>
         <x:Array x:Key="LogoList" Type="sys:String">
             <sys:String>— нет —</sys:String>
             <sys:String>Иконка 0</sys:String>
@@ -448,6 +454,10 @@
                                     <TextBlock Text="Масшт." Style="{StaticResource UiFieldLabel}"/>
                                     <ComboBox Width="56" ItemsSource="{StaticResource ScaleList}"
                                               SelectedIndex="{Binding UiDisplayScaleIndex}"/>
+                                    <TextBlock Text="Поворот" Style="{StaticResource UiFieldLabel}"/>
+                                    <ComboBox Width="140" ItemsSource="{StaticResource RotationList}"
+                                              SelectedIndex="{Binding UiDisplayRotationIndex}"
+                                              ToolTip="Поворот всего изображения на дисплее (TFT_eSPI setRotation), 90°/270° — портрет 240×320"/>
                                 </WrapPanel>
                                 <WrapPanel Margin="0,6,0,0">
                                     <CheckBox Content="Фон-картинка" Margin="10,0,0,0" IsChecked="{Binding UiBgEnabled}"/>
@@ -463,7 +473,7 @@
                                     <Button Content="Применить оформление" Command="{Binding ApplyUiCommand}" Background="#1F7A4D"/>
                                 </WrapPanel>
                                 <TextBlock Foreground="#71829A" TextWrapping="Wrap" FontSize="12" Margin="2,8,0,2"
-                                           Text="Цвета — hex #RRGGBB (образец показывает валидность). При подключении клиент читает фактические настройки платы (в том числе заданные через веб-страницу /ui) и показывает их здесь; на дисплей они попадают только после «Применить оформление» или «Загрузить фон». Кнопка «Загрузить фон» сконвертирует картинку в 320×240 RGB565, отправит чанками и включит слот. «Сбросить» на вкладке «Монитор» возвращает и оформление к заводскому."/>
+                                           Text="Цвета — hex #RRGGBB (образец показывает валидность). При подключении клиент читает фактические настройки платы (в том числе заданные через веб-страницу /ui) и показывает их здесь; на дисплей они попадают только после «Применить оформление» или «Загрузить фон». «Поворот» вращает всё изображение на TFT: 0°/180° — 320×240, 90°/270° — портрет 240×320. Кнопка «Загрузить фон» сконвертирует картинку в 320×240 или 240×320 (по настройке «Поворот») RGB565, отправит чанками и включит слот; при смене поворота старый фон становится не применим и нужен перевыпуск. «Сбросить» на вкладке «Монитор» возвращает и оформление к заводскому."/>
                             </StackPanel>
                         </GroupBox>
                     </StackPanel>
