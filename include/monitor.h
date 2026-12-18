@@ -21,6 +21,12 @@ struct MonitorMetric {
   bool enabled = false;
   float value = 0.0f;
   bool hasValue = false;
+
+  // Кэш того, что реально нарисовано в строке: нужен, чтобы при обновлении
+  // значений перерисовывать только изменившиеся ячейки, а не весь экран.
+  String drawnLabel;
+  String drawnValue;
+  int drawnBarW = -1;
 };
 
 // Состояние режима монитора производительности ПК.
@@ -36,11 +42,17 @@ class MonitorMode {
   int count() const { return count_; }
   bool active() const { return count_ > 0; }
 
+  // Следующий drawBody перерисует тело целиком (после очистки экрана снаружи).
+  void invalidate() { redrawAll_ = true; }
+
+  // Инкрементальная отрисовка: полная перерисовка только после invalidate()
+  // или смены конфигурации, иначе перерисовываются лишь изменившиеся ячейки.
   void drawBody(TFT_eSPI& tft, UI& ui);
 
  private:
   MonitorMetric metrics_[MONITOR_MAX_METRICS];
   int count_ = 0;
+  bool redrawAll_ = true;
 
   MonitorMetric* findMutable(const String& key);
 };

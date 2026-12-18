@@ -17,5 +17,7 @@ public sealed class AppSettings
     public string Host { get; set; } = "192.168.1.50";
     public int Port { get; set; } = 81;
     public int IntervalMs { get; set; } = 1000;
+    public bool MinimizeToTray { get; set; } = true;
+    public bool StartWithWindows { get; set; }
     public List<MetricSettings> Metrics { get; set; } = [];
 }

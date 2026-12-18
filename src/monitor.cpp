@@ -51,6 +51,7 @@ MonitorMetric* MonitorMode::findMutable(const String& key) {
 void MonitorMode::clear() {
   for (int i = 0; i < count_; i++) metrics_[i] = MonitorMetric();
   count_ = 0;
+  redrawAll_ = true;
 }
 
 bool MonitorMode::applyConfig(const String& configJson) {
@@ -87,6 +88,7 @@ bool MonitorMode::applyConfig(const String& configJson) {
   // Очищаем хвост, если новых показателей стало меньше.
   for (int i = incomingCount; i < count_; i++) metrics_[i] = MonitorMetric();
   count_ = incomingCount;
+  redrawAll_ = true;  // строки могли сместиться — нужен полный перерисов
   return true;
 }
 
@@ -110,42 +112,100 @@ bool MonitorMode::applyValues(const String& valuesJson) {
   return any;
 }
 
+namespace {
+
+// Параметры строк зависят только от числа показателей: считаем их всегда,
+// чтобы инкрементальная отрисовка попадала в те же координаты, что и полная.
+struct MonitorLayout {
+  int top;
+  int rowHeight;
+  int textYOffset;
+  int barHeight;
+  int barYOffset;
+  int barWidth;
+};
+
+MonitorLayout layoutFor(int count) {
+  MonitorLayout l;
+  l.top = MAIN_HEADER_H + 3;
+  const int available = SCREEN_H - l.top - 3;
+  l.rowHeight = available / count;
+  if (l.rowHeight > 30) l.rowHeight = 30;
+  if (l.rowHeight < 16) l.rowHeight = 16;
+
+  const bool roomForBar = l.rowHeight >= 22;
+  l.textYOffset = roomForBar ? 2 : 0;
+  l.barHeight = roomForBar ? 4 : 2;
+  l.barYOffset = l.rowHeight - l.barHeight - 1;
+  l.barWidth = SCREEN_W - 8;
+  return l;
+}
+
+}  // namespace
+
 void MonitorMode::drawBody(TFT_eSPI& tft, UI& ui) {
-  tft.fillRect(0, MAIN_HEADER_H, SCREEN_W, SCREEN_H - MAIN_HEADER_H, COL_BG);
   if (!count_) {
+    if (!redrawAll_) return;
+    tft.fillRect(0, MAIN_HEADER_H, SCREEN_W, SCREEN_H - MAIN_HEADER_H, COL_BG);
     ui.centeredText(SCREEN_W / 2, MAIN_HEADER_H + 40, "Нет показателей", COL_DIM);
+    redrawAll_ = false;
     return;
   }
 
-  const int top = MAIN_HEADER_H + 3;
-  const int available = SCREEN_H - top - 3;
-  int rowHeight = available / count_;
-  if (rowHeight > 30) rowHeight = 30;
-  if (rowHeight < 16) rowHeight = 16;
-
-  const bool roomForBar = rowHeight >= 22;
-  const int textYOffset = roomForBar ? 2 : 0;
-  const int barHeight = roomForBar ? 4 : 2;
-  const int barYOffset = rowHeight - barHeight - 1;
+  const MonitorLayout l = layoutFor(count_);
+  if (redrawAll_) {
+    tft.fillRect(0, MAIN_HEADER_H, SCREEN_W, SCREEN_H - MAIN_HEADER_H, COL_BG);
+  }
 
   for (int i = 0; i < count_; i++) {
-    const MonitorMetric& metric = metrics_[i];
-    const int y = top + i * rowHeight;
-    const int textY = y + textYOffset;
+    MonitorMetric& metric = metrics_[i];
+    const int y = l.top + i * l.rowHeight;
+    const int textY = y + l.textYOffset;
+    const bool full = redrawAll_;
 
     const String label = fontEllipsize(metric.label, 12);
+    if (full || label != metric.drawnLabel) {
+      if (!full) {
+        tft.fillRect(4, textY, fontTextWidth(label), FONT_CHAR_H, COL_BG);
+      }
+      ui.text(4, textY, label, metric.color);
+      metric.drawnLabel = label;
+    }
+
     const String value = formatValue(metric);
-    ui.text(4, textY, label, metric.color);
-    ui.text(SCREEN_W - 4 - fontTextWidth(value), textY, value, metric.color);
+    if (full || value != metric.drawnValue) {
+      const int newWidth = fontTextWidth(value);
+      if (!full) {
+        // Правое край значение: стираем объединение старого и нового прямоугольника.
+        const int oldWidth = metric.drawnValue.length() ? fontTextWidth(metric.drawnValue) : 0;
+        const int clearWidth = oldWidth > newWidth ? oldWidth : newWidth;
+        tft.fillRect(SCREEN_W - 4 - clearWidth, textY, clearWidth, FONT_CHAR_H, COL_BG);
+      }
+      ui.text(SCREEN_W - 4 - newWidth, textY, value, metric.color);
+      metric.drawnValue = value;
+    }
 
     float ratio = metric.maxValue > 0 ? metric.value / metric.maxValue : 0.0f;
     if (ratio < 0) ratio = 0;
     if (ratio > 1) ratio = 1;
-    const int barWidth = SCREEN_W - 8;
-    ui.fillRect(4, y + barYOffset, barWidth, barHeight, COL_PANEL2);
-    if (ratio > 0) {
-      ui.fillRect(4, y + barYOffset, static_cast<int>(barWidth * ratio), barHeight,
-                  metric.color);
+    int barW = static_cast<int>(l.barWidth * ratio + 0.5f);
+    if (barW < 0) barW = 0;
+    if (barW > l.barWidth) barW = l.barWidth;
+
+    if (full || barW != metric.drawnBarW) {
+      const int barY = y + l.barYOffset;
+      if (full || metric.drawnBarW < 0) {
+        tft.fillRect(4, barY, l.barWidth, l.barHeight, COL_PANEL2);
+        if (barW > 0) tft.fillRect(4, barY, barW, l.barHeight, metric.color);
+      } else if (barW > metric.drawnBarW) {
+        // Дорисовываем только прирост шкалы, иначе — только освободившуюся часть.
+        tft.fillRect(4 + metric.drawnBarW, barY, barW - metric.drawnBarW, l.barHeight,
+                     metric.color);
+      } else {
+        tft.fillRect(4 + barW, barY, metric.drawnBarW - barW, l.barHeight, COL_PANEL2);
+      }
+      metric.drawnBarW = barW;
     }
   }
+  redrawAll_ = false;
 }

@@ -48,7 +48,7 @@ public static class SettingsStore
 
     public static AppSettings Default()
     {
-        var enabledByDefault = new HashSet<string> { "cpu", "ram", "disk_read", "net_down" };
+        var enabledByDefault = new HashSet<string> { "cpu", "ram", "gpu", "vram", "disk_read", "net_down" };
         return new AppSettings
         {
             Metrics = MetricCatalog.All.Select(item => new MetricSettings

@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Globalization;
+using Microsoft.Win32;
 using System.Runtime.InteropServices;
 
 namespace ShepardPCMonitor.Client.Services;
@@ -14,6 +16,8 @@ public sealed class MetricsCollector : IDisposable
     private readonly object _gate = new();
     private readonly Dictionary<string, PerformanceCounter> _counters = new();
     private readonly Dictionary<string, List<PerformanceCounter>> _networkCounters = new();
+    private readonly Dictionary<string, PerformanceCounter> _gpuEngineCounters = new();
+    private readonly Dictionary<string, PerformanceCounter> _gpuMemoryCounters = new();
     private bool _disposed;
 
     public double? Read(string key)
@@ -27,6 +31,8 @@ public sealed class MetricsCollector : IDisposable
                 {
                     "cpu" => Counter("Processor", "% Processor Time", "_Total"),
                     "ram" => RamLoadPercent(),
+                    "gpu" => GpuLoadPercent(),
+                    "vram" => GpuDedicatedMemoryMb(),
                     "disk_read" => Counter("LogicalDisk", "Disk Read Bytes/sec", "_Total") / BytesPerMb,
                     "disk_write" => Counter("LogicalDisk", "Disk Write Bytes/sec", "_Total") / BytesPerMb,
                     "net_down" => NetworkCounter("Bytes Received/sec") / BytesPerMb,
@@ -120,6 +126,108 @@ public sealed class MetricsCollector : IDisposable
         return GlobalMemoryStatusEx(ref status) ? status.dwMemoryLoad : double.NaN;
     }
 
+    // Категория "GPU Engine" предоставляется самой Windows (dxgkrnl) и работает
+    // с любыми WDDM-драйверами. Экземпляры выглядят как
+    // pid_1234_luid_0x0_0xD7DE_phys_0_eng_0_engtype_3D — это загрузка движка
+    // одного процесса. Суммируем по процессам внутри одного движка одной видеокарты,
+    // а как итог берём самый загруженный движок — так же считает диспетчер задач.
+    private double? GpuLoadPercent()
+    {
+        const string category = "GPU Engine";
+        const string counterName = "Utilization Percentage";
+        if (!PerformanceCounterCategory.Exists(category)) return null;
+
+        var groups = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        foreach (var instance in SyncCounters(_gpuEngineCounters, category, counterName))
+        {
+            var value = instance.Value.NextValue();
+            if (value <= 0 || double.IsNaN(value)) continue;
+            var group = GpuEngineGroupKey(instance.Key);
+            groups.TryGetValue(group, out var sum);
+            groups[group] = sum + value;
+        }
+
+        if (groups.Count == 0) return 0;
+        return Math.Clamp(groups.Values.Max(), 0, 100);
+    }
+
+    private static string GpuEngineGroupKey(string instanceName)
+    {
+        // Группировка: адаптер (luid+phys) и тип движка (engtype_*), процесс опускаем.
+        var parts = instanceName.Split('_');
+        var luid = Array.IndexOf(parts, "luid");
+        var phys = Array.IndexOf(parts, "phys");
+        var engtype = Array.IndexOf(parts, "engtype");
+        var adapter = luid >= 0 && luid + 2 < parts.Length
+            ? parts[luid + 1] + "_" + parts[luid + 2] + (phys >= 0 && phys + 1 < parts.Length ? "_" + parts[phys + 1] : "")
+            : instanceName;
+        var engine = engtype >= 0 && engtype + 1 < parts.Length ? parts[engtype + 1] : "engine";
+        return adapter + "/" + engine;
+    }
+
+    // Занятая выделенная видеопамять: категория "GPU Adapter Memory" даёт по одному
+    // экземпляру на видеоадаптер (luid_..._phys_N), счётчик "Dedicated Usage" — в байтах.
+    private double? GpuDedicatedMemoryMb()
+    {
+        const string category = "GPU Adapter Memory";
+        const string counterName = "Dedicated Usage";
+        if (!PerformanceCounterCategory.Exists(category)) return null;
+
+        var totalBytes = 0.0;
+        foreach (var instance in SyncCounters(_gpuMemoryCounters, category, counterName))
+        {
+            var value = instance.Value.NextValue();
+            if (double.IsNaN(value) || value <= 0) continue;
+            totalBytes += value;
+        }
+        return totalBytes / BytesPerMb;
+    }
+
+    // Полный объём выделенной памяти DirectX берёт из реестра; WMI AdapterRAM
+    // врёт на картах больше 4 ГБ (переполнение DWORD).
+    public static double? TotalDedicatedGpuMemoryMb()
+    {
+        try
+        {
+            using var key = RegistryKey
+                .OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Default)
+                .OpenSubKey(@"SOFTWARE\Microsoft\DirectX");
+            var value = key?.GetValue("MaxDedicatedVideoMemory");
+            if (value is long bytes && bytes > 0) return bytes / BytesPerMb;
+        }
+        catch
+        {
+            // Реестр может быть недоступен — не критично, Макс можно задать вручную.
+        }
+        return null;
+    }
+
+    // Пересоздаём счётчики под появившиеся/исчезнувшие экземпляры (процессы живут недолго),
+    // словарь keyed по имени экземпляра.
+    private static IEnumerable<KeyValuePair<string, PerformanceCounter>> SyncCounters(
+        Dictionary<string, PerformanceCounter> cache, string category, string counterName)
+    {
+        var instances = new HashSet<string>(
+            new PerformanceCounterCategory(category).GetInstanceNames(),
+            StringComparer.OrdinalIgnoreCase);
+
+        foreach (var stale in cache.Keys.Where(name => !instances.Contains(name)).ToArray())
+        {
+            cache[stale].Dispose();
+            cache.Remove(stale);
+        }
+
+        foreach (var instance in instances)
+        {
+            if (cache.ContainsKey(instance)) continue;
+            var counter = new PerformanceCounter(category, counterName, instance, readOnly: true);
+            counter.NextValue(); // разогрев: первое чтение всегда 0
+            cache[instance] = counter;
+        }
+
+        return cache;
+    }
+
     public void Dispose()
     {
         lock (_gate)
@@ -131,6 +239,10 @@ public sealed class MetricsCollector : IDisposable
             foreach (var counters in _networkCounters.Values)
                 foreach (var counter in counters) counter.Dispose();
             _networkCounters.Clear();
+            foreach (var counter in _gpuEngineCounters.Values) counter.Dispose();
+            _gpuEngineCounters.Clear();
+            foreach (var counter in _gpuMemoryCounters.Values) counter.Dispose();
+            _gpuMemoryCounters.Clear();
         }
     }
 }

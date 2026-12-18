@@ -23,6 +23,8 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
     private string _statusText = "Не подключено";
     private bool _isConnected;
     private bool _isBusy;
+    private bool _minimizeToTray;
+    private bool _startWithWindows;
 
     public MainViewModel()
     {
@@ -30,13 +32,19 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         _host = settings.Host;
         _port = settings.Port;
         _intervalMs = Math.Clamp(settings.IntervalMs, 200, 10000);
+        _minimizeToTray = settings.MinimizeToTray;
+        _startWithWindows = settings.StartWithWindows;
 
         foreach (var item in settings.Metrics)
             if (MetricCatalog.ByKey(item.Key) is not null)
                 Metrics.Add(new MetricItemViewModel(item));
         foreach (var definition in MetricCatalog.All)
             if (!Metrics.Any(x => x.Key == definition.Key))
-                Metrics.Add(new MetricItemViewModel(ToSettings(definition)));
+                Metrics.Add(new MetricItemViewModel(ToSettings(definition)) { IsNew = true });
+        ApplyDetectedGpuMax();
+
+        // Если exe переехал, запись автозапуска должна указывать на текущий путь.
+        StartupManager.Set(_startWithWindows);
 
         _connectCommand = new RelayCommand(_ => _ = ConnectAsync(), _ => !IsConnected && !IsBusy);
         _disconnectCommand = new RelayCommand(_ => _ = DisconnectAsync(), _ => IsConnected);
@@ -74,6 +82,35 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
     {
         get => _intervalMs;
         set => SetProperty(ref _intervalMs, value);
+    }
+
+    /// <summary>Прятать окно в трей при сворачивании и закрытии.</summary>
+    public bool MinimizeToTray
+    {
+        get => _minimizeToTray;
+        set
+        {
+            if (SetProperty(ref _minimizeToTray, value)) Save();
+        }
+    }
+
+    /// <summary>Запуск клиента при старте Windows (HKCU Run, скрытно в трей).</summary>
+    public bool StartWithWindows
+    {
+        get => _startWithWindows;
+        set
+        {
+            if (!SetProperty(ref _startWithWindows, value)) return;
+            if (!StartupManager.Set(value))
+            {
+                // Реестр недоступен — откатываем галочку, чтобы она не врала.
+                _startWithWindows = !value;
+                OnPropertyChanged(nameof(StartWithWindows));
+                StatusText = "Не удалось изменить запись автозапуска в реестре";
+                return;
+            }
+            Save();
+        }
     }
 
     public string StatusText
@@ -286,8 +323,24 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
             if (current >= 0 && current != i) Metrics.Move(current, i);
         }
         var enabled = defaults.Metrics.Where(x => x.Enabled).Select(x => x.Key).ToHashSet();
-        foreach (var item in Metrics) item.IsEnabled = enabled.Contains(item.Key);
+        foreach (var item in Metrics)
+        {
+            item.IsEnabled = enabled.Contains(item.Key);
+            item.IsNew = item.Key == "vram"; // при сбросе снова подставляем реальный объём VRAM
+        }
+        ApplyDetectedGpuMax();
         Save();
+    }
+
+    // Для только что появившихся строк "Видеопамять" подставляем реальный объём
+    // VRAM вместо круглой заглушки из каталога.
+    private void ApplyDetectedGpuMax()
+    {
+        foreach (var item in Metrics.Where(x => x.IsNew && x.Key == "vram"))
+        {
+            var totalMb = MetricsCollector.TotalDedicatedGpuMemoryMb();
+            if (totalMb is > 0) item.Max = Math.Round(totalMb.Value);
+        }
     }
 
     private static MetricSettings ToSettings(MetricDefinition definition) => new()
@@ -315,6 +368,8 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
             Host = Host,
             Port = Port,
             IntervalMs = IntervalMs,
+            MinimizeToTray = MinimizeToTray,
+            StartWithWindows = StartWithWindows,
             Metrics = Metrics.Select(x => x.ToSettings()).ToList(),
         });
     }

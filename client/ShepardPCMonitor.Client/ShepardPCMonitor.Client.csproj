@@ -6,8 +6,18 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <!-- NotifyIcon (трей) берётся из System.Windows.Forms: WinForms-часть
+         входит в Microsoft.WindowsDesktop.App, отдельный пакет не нужен. -->
+    <UseWindowsForms>true</UseWindowsForms>
     <!-- System.Diagnostics.PerformanceCounter входит в Microsoft.WindowsDesktop.App,
          отдельный NuGet-пакет для net9.0-windows не требуется. -->
   </PropertyGroup>
+
+  <!-- Implicit usings WinForms конфликтует с WPF (Application и т.п.):
+       пространства имён Forms используются только явными using. -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
 
 </Project>

@@ -17,6 +17,8 @@ public static class MetricCatalog
     [
         new() { Key = "cpu",        Title = "CPU",             Unit = "%",    Max = 100, Decimals = 0, Color = "#00FFFF" },
         new() { Key = "ram",        Title = "ОЗУ",             Unit = "%",    Max = 100, Decimals = 0, Color = "#00FF00" },
+        new() { Key = "gpu",        Title = "GPU",             Unit = "%",    Max = 100, Decimals = 0, Color = "#B57BFF" },
+        new() { Key = "vram",       Title = "Видеопамять",     Unit = "МБ",   Max = 8192, Decimals = 0, Color = "#FF4D6D" },
         new() { Key = "disk_read",  Title = "Диск чтение",     Unit = "МБ/с", Max = 100, Decimals = 1, Color = "#FFCC00" },
         new() { Key = "disk_write", Title = "Диск запись",     Unit = "МБ/с", Max = 100, Decimals = 1, Color = "#FF8800" },
         new() { Key = "net_down",   Title = "Сеть входящая",   Unit = "МБ/с", Max = 50,  Decimals = 1, Color = "#7B9CFF" },

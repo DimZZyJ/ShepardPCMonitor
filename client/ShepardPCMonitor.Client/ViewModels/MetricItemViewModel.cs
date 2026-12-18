@@ -28,6 +28,12 @@ public sealed class MetricItemViewModel : ViewModelBase
 
     public string Key { get; }
 
+    /// <summary>
+    /// true, если строка добавлена из каталога, а не восстановлена из сохранённых
+    /// настроек: такие строки получают автоопределённые значения (например, объём VRAM).
+    /// </summary>
+    public bool IsNew { get; set; }
+
     public string Label
     {
         get => _label;

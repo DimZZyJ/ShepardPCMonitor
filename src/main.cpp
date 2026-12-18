@@ -73,6 +73,11 @@ class App {
   uint32_t lastStatus_ = 0;
   uint32_t dotsTime_ = 0;
 
+  // Кэш текстов шапки: перерисовываем её только когда содержимое изменилось,
+  // иначе каждую секунду на экране мелькает полоса 320x35.
+  String headerLine1_;
+  String headerLine2_;
+
   uint16_t textColor_ = COL_TEXT;
   uint8_t textScale_ = 1;
   std::vector<DisplayMessage> messages_;
@@ -173,14 +178,20 @@ class App {
 
   void showDisplay() {
     ui_.clear();
+    headerLine1_ = headerLine2_ = "";
     drawDisplayHeader();
     drawBody();
   }
 
   void drawDisplayHeader() {
+    const String line1 = "IP: " + net_.ipAddress();
+    const String line2 = "WS :81  Clients: " + String(net_.clientCount());
+    if (line1 == headerLine1_ && line2 == headerLine2_) return;
+    headerLine1_ = line1;
+    headerLine2_ = line2;
     tft_.fillRect(0, 0, SCREEN_W, MAIN_HEADER_H, COL_PANEL);
-    ui_.text(4, 2, "IP: " + net_.ipAddress(), COL_TEXT);
-    ui_.text(4, 18, "WS :81  Clients: " + String(net_.clientCount()), COL_DIM);
+    ui_.text(4, 2, line1, COL_TEXT);
+    ui_.text(4, 18, line2, COL_DIM);
   }
 
   void switchToDisplay() {
@@ -191,15 +202,21 @@ class App {
 
   void showMonitor() {
     ui_.clear();
+    headerLine1_ = headerLine2_ = "";
+    monitor_.invalidate();
     drawMonitorHeader();
     monitor_.drawBody(tft_, ui_);
   }
 
   void drawMonitorHeader() {
+    const String line1 = "PC Monitor";
+    const String line2 = "IP: " + net_.ipAddress() + "  WS: " + String(net_.clientCount());
+    if (line1 == headerLine1_ && line2 == headerLine2_) return;
+    headerLine1_ = line1;
+    headerLine2_ = line2;
     tft_.fillRect(0, 0, SCREEN_W, MAIN_HEADER_H, COL_PANEL);
-    ui_.text(4, 2, "PC Monitor", COL_ACCENT);
-    ui_.text(4, 18, "IP: " + net_.ipAddress() + "  WS: " + String(net_.clientCount()),
-             COL_DIM);
+    ui_.text(4, 2, line1, COL_ACCENT);
+    ui_.text(4, 18, line2, COL_DIM);
   }
 
   void rebuildLines() {
