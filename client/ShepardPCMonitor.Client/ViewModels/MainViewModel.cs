@@ -35,12 +35,15 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         _minimizeToTray = settings.MinimizeToTray;
         _startWithWindows = settings.StartWithWindows;
 
+        var disks = HardwareInventory.Disks();
+        var adapters = HardwareInventory.NetworkAdapters();
         foreach (var item in settings.Metrics)
             if (MetricCatalog.ByKey(item.Key) is not null)
-                Metrics.Add(new MetricItemViewModel(item));
+                Metrics.Add(new MetricItemViewModel(item, DevicesFor(item.Key, disks, adapters)));
         foreach (var definition in MetricCatalog.All)
             if (!Metrics.Any(x => x.Key == definition.Key))
-                Metrics.Add(new MetricItemViewModel(ToSettings(definition)) { IsNew = true });
+                Metrics.Add(new MetricItemViewModel(ToSettings(definition),
+                    DevicesFor(definition.Key, disks, adapters)) { IsNew = true });
         ApplyDetectedGpuMax();
 
         // Если exe переехал, запись автозапуска должна указывать на текущий путь.
@@ -58,6 +61,15 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
     }
 
     public ObservableCollection<MetricItemViewModel> Metrics { get; } = [];
+
+    private static IReadOnlyList<DeviceOption> DevicesFor(
+        string key, IReadOnlyList<DeviceOption> disks, IReadOnlyList<DeviceOption> adapters) =>
+        MetricCatalog.ByKey(key)?.Devices switch
+        {
+            DeviceSource.Disk => disks,
+            DeviceSource.Network => adapters,
+            _ => Array.Empty<DeviceOption>(),
+        };
 
     public RelayCommand ConnectCommand => _connectCommand;
     public RelayCommand DisconnectCommand => _disconnectCommand;
@@ -258,7 +270,7 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         {
             foreach (var item in Metrics.Where(x => x.IsEnabled))
             {
-                var value = _collector.Read(item.Key);
+                var value = _collector.Read(item.Key, item.Instance);
                 if (value.HasValue && double.IsFinite(value.Value))
                 {
                     item.SetValue(value.Value);
@@ -308,11 +320,13 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         {
             var definition = MetricCatalog.ByKey(item.Key);
             if (definition is null) continue;
+            item.Instance = "";
             item.Label = definition.Title;
             item.Unit = definition.Unit;
             item.ColorHex = definition.Color;
             item.Decimals = definition.Decimals;
             item.Max = definition.Max;
+            item.SyncDeviceLabel();
         }
         Host = defaults.Host;
         Port = defaults.Port;

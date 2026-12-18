@@ -20,7 +20,11 @@ public sealed class MetricsCollector : IDisposable
     private readonly Dictionary<string, PerformanceCounter> _gpuMemoryCounters = new();
     private bool _disposed;
 
-    public double? Read(string key)
+    /// <param name="key">Ключ показателя из <see cref="Models.MetricCatalog"/>.</param>
+    /// <param name="instance">
+    /// Экземпляр оборудования («C:», имя сетевого адаптера); пусто — суммировать все устройства.
+    /// </param>
+    public double? Read(string key, string? instance = null)
     {
         lock (_gate)
         {
@@ -33,10 +37,10 @@ public sealed class MetricsCollector : IDisposable
                     "ram" => RamLoadPercent(),
                     "gpu" => GpuLoadPercent(),
                     "vram" => GpuDedicatedMemoryMb(),
-                    "disk_read" => Counter("LogicalDisk", "Disk Read Bytes/sec", "_Total") / BytesPerMb,
-                    "disk_write" => Counter("LogicalDisk", "Disk Write Bytes/sec", "_Total") / BytesPerMb,
-                    "net_down" => NetworkCounter("Bytes Received/sec") / BytesPerMb,
-                    "net_up" => NetworkCounter("Bytes Sent/sec") / BytesPerMb,
+                    "disk_read" => Counter("LogicalDisk", "Disk Read Bytes/sec", DiskInstance(instance)) / BytesPerMb,
+                    "disk_write" => Counter("LogicalDisk", "Disk Write Bytes/sec", DiskInstance(instance)) / BytesPerMb,
+                    "net_down" => NetworkCounter("Bytes Received/sec", instance) / BytesPerMb,
+                    "net_up" => NetworkCounter("Bytes Sent/sec", instance) / BytesPerMb,
                     "processes" => ProcessCount(),
                     "uptime" => Environment.TickCount64 / 3600000.0,
                     _ => null,
@@ -48,6 +52,10 @@ public sealed class MetricsCollector : IDisposable
             }
         }
     }
+
+    // Экземпляр "LogicalDisk": том «C:» или "_Total" по всем томам.
+    private static string DiskInstance(string? instance) =>
+        string.IsNullOrWhiteSpace(instance) ? "_Total" : instance.Trim().TrimEnd('\\');
 
     private double Counter(string category, string name, string instance)
     {
@@ -75,8 +83,11 @@ public sealed class MetricsCollector : IDisposable
         }
     }
 
-    private double NetworkCounter(string name)
+    private double NetworkCounter(string name, string? instance = null)
     {
+        if (!string.IsNullOrWhiteSpace(instance))
+            return Counter("Network Interface", name, instance.Trim());
+
         if (!_networkCounters.TryGetValue(name, out var counters))
         {
             counters = [];
@@ -88,9 +99,9 @@ public sealed class MetricsCollector : IDisposable
                 .ToArray();
             if (instances.Length == 0) instances = category.GetInstanceNames();
 
-            foreach (var instance in instances)
+            foreach (var adapter in instances)
             {
-                var counter = new PerformanceCounter("Network Interface", name, instance, readOnly: true);
+                var counter = new PerformanceCounter("Network Interface", name, adapter, readOnly: true);
                 counter.NextValue();
                 counters.Add(counter);
             }

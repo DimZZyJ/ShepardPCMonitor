@@ -12,10 +12,12 @@ public sealed class MetricItemViewModel : ViewModelBase
     private int _decimals;
     private double _max;
     private bool _isEnabled;
+    private string _instance;
+    private string? _autoLabel;
     private string _valueText = "--";
     private double _progress;
 
-    public MetricItemViewModel(MetricSettings settings)
+    public MetricItemViewModel(MetricSettings settings, IReadOnlyList<DeviceOption>? devices = null)
     {
         Key = settings.Key;
         _label = settings.Label;
@@ -24,9 +26,17 @@ public sealed class MetricItemViewModel : ViewModelBase
         _decimals = settings.Decimals;
         _max = settings.Max;
         _isEnabled = settings.Enabled;
+        _instance = settings.Instance ?? "";
+        Devices = devices ?? [];
+        SyncDeviceLabel();
     }
 
     public string Key { get; }
+
+    /// <summary>Варианты оборудования для этого показателя; пусто, если выбор не нужен.</summary>
+    public IReadOnlyList<DeviceOption> Devices { get; }
+
+    public bool HasDevices => Devices.Count > 0;
 
     /// <summary>
     /// true, если строка добавлена из каталога, а не восстановлена из сохранённых
@@ -70,6 +80,34 @@ public sealed class MetricItemViewModel : ViewModelBase
         set => SetProperty(ref _isEnabled, value);
     }
 
+    /// <summary>Выбранное оборудование ("" — все устройства суммируются).</summary>
+    public string Instance
+    {
+        get => _instance;
+        set
+        {
+            if (!SetProperty(ref _instance, value ?? "")) return;
+            var previousAuto = _autoLabel;
+            SyncDeviceLabel();
+            var definition = MetricCatalog.ByKey(Key);
+            // Подпись перезаписываем, только если она ещё каталожная или сгенерирована нами:
+            // пользовательскую строку менять нельзя.
+            if (definition is not null && (_label == definition.Title || _label == previousAuto))
+                Label = _autoLabel ?? Label;
+        }
+    }
+
+    /// <summary>Кэширует автоподпись вида «Диск чтение · C:» по текущему выбору.</summary>
+    public void SyncDeviceLabel()
+    {
+        var definition = MetricCatalog.ByKey(Key);
+        if (definition is null || Devices.Count == 0) return;
+        var option = Devices.FirstOrDefault(d => d.Value == _instance);
+        _autoLabel = option is null || option.IsAll
+            ? definition.Title
+            : $"{definition.Title} · {option.Display}";
+    }
+
     public string ValueText
     {
         get => _valueText;
@@ -103,5 +141,6 @@ public sealed class MetricItemViewModel : ViewModelBase
         Decimals = Decimals,
         Max = Max,
         Enabled = IsEnabled,
+        Instance = _instance,
     };
 }

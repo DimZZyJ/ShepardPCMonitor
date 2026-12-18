@@ -7,6 +7,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         Title="Shepard Monitor — клиент" Height="640" Width="980" MinHeight="500" MinWidth="820"
+        Background="#12151C"
         d:DataContext="{d:DesignInstance vm:MainViewModel}">
     <Window.Resources>
         <x:Array x:Key="MetricColors" Type="sys:String">
@@ -48,6 +49,124 @@
             <Setter Property="Margin" Value="0,4"/>
             <Setter Property="Cursor" Value="Hand"/>
         </Style>
+        <!-- Шапки колонок: без стиля текст получался белым на светлом фоне по умолчанию. -->
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#232C3B"/>
+            <Setter Property="Foreground" Value="#B9C6D8"/>
+            <Setter Property="BorderBrush" Value="#2C374A"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+        </Style>
+        <Style TargetType="DataGridCell">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="6,2"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridCell">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}">
+                            <ContentPresenter VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#2C4A6E"/>
+                    <Setter Property="BorderBrush" Value="#3D6899"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <!-- Свой шаблон: стандартный ComboBox рисует светлый popup, в котором
+             белые элементы списка были бы невидимы. -->
+        <Style TargetType="ComboBox">
+            <Setter Property="Background" Value="#1D2430"/>
+            <Setter Property="Foreground" Value="#E8EEF7"/>
+            <Setter Property="BorderBrush" Value="#33405A"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="MaxDropDownHeight" Value="280"/>
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <Border x:Name="MainBorder" CornerRadius="3"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"/>
+                            <ToggleButton Focusable="False" ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="Transparent">
+                                            <Path HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                  Margin="0,1,8,0" Fill="#91A0B5" Data="M0,0 L8,0 L4,5 Z"/>
+                                        </Border>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter IsHitTestVisible="False" Margin="7,0,24,0"
+                                              VerticalAlignment="Center" HorizontalAlignment="Left"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+                            <Popup x:Name="Popup" Placement="Bottom" Focusable="False" AllowsTransparency="True"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}" PopupAnimation="Slide">
+                                <Border Background="#1D2430" BorderBrush="#33405A" BorderThickness="1" CornerRadius="3"
+                                        Margin="0,3,0,0" MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                        MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}">
+                                    <ScrollViewer Margin="2">
+                                        <ItemsPresenter SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="MainBorder" Property="BorderBrush" Value="#4A5B78"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="#E8EEF7"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="Bd" CornerRadius="2" Background="{TemplateBinding Background}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2C4A6E"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- Строка списка цветов: образец + hex-код. -->
+        <DataTemplate x:Key="ColorItemTemplate">
+            <StackPanel Orientation="Horizontal">
+                <Border Width="13" Height="13" Margin="0,0,7,0" CornerRadius="2"
+                        BorderBrush="#55647A" BorderThickness="1" Background="{Binding}"/>
+                <TextBlock Text="{Binding}" VerticalAlignment="Center"/>
+            </StackPanel>
+        </DataTemplate>
     </Window.Resources>
 
     <Grid Background="#12151C" Margin="12">
@@ -111,10 +230,51 @@
                     Binding="{Binding Key}"/>
                 <DataGridTextColumn Header="Название на экране" Width="*"
                     Binding="{Binding Label, UpdateSourceTrigger=PropertyChanged}"/>
+                <DataGridTemplateColumn Header="Оборудование" Width="160">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <Grid Margin="2,1">
+                                <TextBlock Text="—" Foreground="#71829A" HorizontalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasDevices}" Value="True">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <ComboBox ItemsSource="{Binding Devices}"
+                                          DisplayMemberPath="Display" SelectedValuePath="Value"
+                                          SelectedValue="{Binding Instance, UpdateSourceTrigger=PropertyChanged}">
+                                    <ComboBox.Style>
+                                        <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasDevices}" Value="False">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ComboBox.Style>
+                                </ComboBox>
+                            </Grid>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
                 <DataGridTextColumn Header="Ед." Width="65"
                     Binding="{Binding Unit, UpdateSourceTrigger=PropertyChanged}"/>
-                <DataGridComboBoxColumn Header="Цвет" Width="100" ItemsSource="{Binding Source={StaticResource MetricColors}}"
-                    SelectedItemBinding="{Binding ColorHex, UpdateSourceTrigger=PropertyChanged}"/>
+                <!-- Не DataGridComboBoxColumn: генерируемый им ComboBox не подхватывает
+                     неявный стиль, и список оставался белым с белым текстом. -->
+                <DataGridTemplateColumn Header="Цвет" Width="112">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <ComboBox Margin="2,1" ItemTemplate="{StaticResource ColorItemTemplate}"
+                                      ItemsSource="{Binding Source={StaticResource MetricColors}}"
+                                      SelectedItem="{Binding ColorHex, UpdateSourceTrigger=PropertyChanged}"/>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
                 <DataGridTextColumn Header="Знак." Width="50"
                     Binding="{Binding Decimals, UpdateSourceTrigger=PropertyChanged}"/>
                 <DataGridTextColumn Header="Макс" Width="60"
@@ -147,6 +307,6 @@
         </DataGrid>
 
         <TextBlock Grid.Row="3" Margin="4,10,4,0" Foreground="#71829A" TextWrapping="Wrap" FontSize="12"
-                   Text="Отметьте нужные показатели, задайте подпись, цвет, единицы и масштаб (Макс). «GPU» и «Видеопамять» берутся из системных счётчиков Windows (для VRAM Макс подобран автоматически). Порядок строк задаётся стрелками. Кнопка «Применить» отправляет конфигурацию на плату и включает режим PC Monitor; текстовые сообщения вернут экран в обычный режим. При включённом треже закрытие и сворачивание прячут окно в трей — выход через меню значка."/>
+                   Text="Отметьте нужные показатели, задайте подпись, цвет, единицы и масштаб (Макс). В колонке «Оборудование» выберите конкретный диск или сетевой адаптер — по умолчанию суммируются все; подпись строки обновится автоматически, если вы меняли её вручную, переименуйте сами (например, «Диск C»). «GPU» и «Видеопамять» берутся из системных счётчиков Windows (для VRAM Макс подобран автоматически). Порядок строк задаётся стрелками. Кнопка «Применить» отправляет конфигурацию на плату и включает режим PC Monitor; текстовые сообщения вернут экран в обычный режим. При включённом треже закрытие и сворачивание прячут окно в трей — выход через меню значка."/>
     </Grid>
 </Window>

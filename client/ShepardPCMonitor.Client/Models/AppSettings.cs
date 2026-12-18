@@ -10,6 +10,9 @@ public sealed class MetricSettings
     public int Decimals { get; set; }
     public double Max { get; set; } = 100;
     public bool Enabled { get; set; }
+
+    /// <summary>Выбранное оборудование (диск «C:», сетевой адаптер); "" или null — все сразу.</summary>
+    public string? Instance { get; set; }
 }
 
 public sealed class AppSettings
