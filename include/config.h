@@ -1,0 +1,41 @@
+#ifndef APP_CONFIG_H
+#define APP_CONFIG_H
+
+#include <Arduino.h>
+
+// Экран
+static const int SCREEN_W = 240;
+static const int SCREEN_H = 320;
+static const int HEADER_H = 24;
+static const int MAIN_HEADER_H = 44;
+
+// Цвета RGB565
+static const uint16_t COL_BG       = 0x0000; // чёрный
+static const uint16_t COL_PANEL    = 0x1082; // тёмно-синий
+static const uint16_t COL_PANEL2   = 0x1A65; // чуть светлее
+static const uint16_t COL_TEXT     = 0xFFFF; // белый
+static const uint16_t COL_DIM      = 0x7BEF; // серый
+static const uint16_t COL_ACCENT   = 0x07FF; // циан
+static const uint16_t COL_BTN      = 0x05AC; // синяя кнопка
+static const uint16_t COL_BTN_SEL  = 0x07FF; // выбранная кнопка
+static const uint16_t COL_OK       = 0x07E0; // зелёный
+static const uint16_t COL_ERR      = 0xF800; // красный
+static const uint16_t COL_WARN     = 0xFD20; // оранжевый
+
+// Сеть
+static const uint16_t WS_PORT = 81;
+static const uint16_t HTTP_PORT = 80;
+static const uint32_t WIFI_TIMEOUT_MS = 20000;
+
+// Точка доступа для настройки Wi-Fi через браузер
+static const char* const WIFI_AP_SSID = "Shepard-Setup";
+static const int WIFI_AP_PASS_LEN = 8;               // длина случайного пароля
+static const uint32_t AP_SHUTDOWN_DELAY_MS = 15000; // держим AP после подключения,
+                                                    // чтобы страница успела показать новый IP
+
+// Хранилище
+static const char* const PREFS_NS = "shepard";
+static const int APP_MAX_SSID_LEN = 32;
+static const int APP_MAX_PASS_LEN = 63;
+
+#endif
