@@ -159,7 +159,7 @@ class App {
     Serial.begin(115200);
     Serial.println("[BOOT] setup start");
     tft_.init();
-    tft_.setRotation(0);
+    tft_.setRotation(1);  // горизонтальная ориентация: 320x240
     tft_.fillScreen(COL_BG);
     Serial.printf("[TFT] init done size=%dx%d\n", tft_.width(), tft_.height());
     tft_.fillRect(0, 0, 16, 16, TFT_RED);
@@ -228,44 +228,51 @@ class App {
     ui_.clear();
     ui_.header("Wi-Fi настройка");
 
-    ui_.text(6, 30, "1. Подключитесь к точке:", COL_DIM);
-    ui_.text(6, 50, "SSID:", COL_DIM);
-    ui_.textBg(54, 50, fontEllipsize(net_.apSsid(), 22) + "      ", COL_ACCENT, COL_BG);
-    ui_.text(6, 74, "Пароль:", COL_DIM);
-    ui_.textBg(70, 74, net_.apPassword() + "        ", COL_WARN, COL_BG);
+    // Левая колонка: как подключиться к точке доступа.
+    ui_.text(6, 32, "1. Подключитесь", COL_DIM);
+    ui_.text(6, 48, "   к точке доступа", COL_DIM);
+    ui_.text(6, 68, "SSID:", COL_DIM);
+    ui_.textBg(46, 68, fontEllipsize(net_.apSsid(), 12) + "   ", COL_ACCENT, COL_BG);
+    ui_.text(6, 88, "Пароль:", COL_DIM);
+    ui_.textBg(66, 88, net_.apPassword() + "   ", COL_WARN, COL_BG);
+    ui_.text(6, 112, "2. Откройте в", COL_DIM);
+    ui_.text(6, 128, "   браузере:", COL_DIM);
+    ui_.textBg(6, 148, "http://" + net_.ipAddress() + "/ ", COL_ACCENT, COL_BG);
 
-    ui_.text(6, 104, "2. Откройте в браузере:", COL_DIM);
-    ui_.textBg(6, 124, "http://" + net_.ipAddress() + "/       ", COL_ACCENT, COL_BG);
+    tft_.drawFastVLine(170, 28, 204, COL_PANEL2);
 
-    ui_.text(6, 154, "3. Выберите сеть и", COL_DIM);
-    ui_.text(6, 172, "   введите её пароль", COL_DIM);
-
-    tft_.drawFastHLine(0, 198, SCREEN_W, COL_PANEL2);
+    // Правая колонка: выбор сети и статус.
+    const int rx = 178;
+    ui_.text(rx, 32, "3. Выберите сеть", COL_DIM);
+    ui_.text(rx, 48, "   и введите", COL_DIM);
+    ui_.text(rx, 64, "   её пароль", COL_DIM);
+    ui_.text(rx, 92, "Статус:", COL_DIM);
 
     const String error = net_.statusText();
+    int y = 110;
     if (error.length()) {
-      ui_.text(6, 204, "Статус:", COL_WARN);
-      int y = 222;
-      for (const String& line : fontWrap(error, 28)) {
-        if (y > 300) break;
-        ui_.text(6, y, line, COL_ERR);
+      for (const String& line : fontWrap(error, 17)) {
+        if (y > 204) break;
+        ui_.text(rx, y, line, COL_ERR);
         y += 16;
       }
     } else {
-      ui_.text(6, 206, "Ожидание подключения...", COL_DIM);
-      ui_.text(6, 232, "Пароль точки доступа", COL_DIM);
-      ui_.text(6, 250, "случайный при каждом", COL_DIM);
-      ui_.text(6, 268, "включении настройки.", COL_DIM);
+      ui_.text(rx, y, "Ожидание", COL_DIM);
+      ui_.text(rx, y + 16, "подключения...", COL_DIM);
+      ui_.text(rx, y + 46, "Пароль точки", COL_DIM);
+      ui_.text(rx, y + 62, "доступа", COL_DIM);
+      ui_.text(rx, y + 78, "случайный", COL_DIM);
+      ui_.text(rx, y + 94, "каждый раз.", COL_DIM);
     }
   }
 
   void showConnecting() {
     ui_.clear();
     ui_.header("Wi-Fi");
-    ui_.centeredText(SCREEN_W / 2, 70, "Подключение к", COL_DIM);
-    ui_.centeredText(SCREEN_W / 2, 100, fontEllipsize(net_.connectingSsid(), 28), COL_ACCENT);
-    ui_.text(8, 280, "Если подключение не удастся,", COL_DIM);
-    ui_.text(8, 298, "откроется веб-портал", COL_DIM);
+    ui_.centeredText(SCREEN_W / 2, 56, "Подключение к", COL_DIM);
+    ui_.centeredText(SCREEN_W / 2, 84, fontEllipsize(net_.connectingSsid(), 36), COL_ACCENT);
+    ui_.text(8, 196, "Если подключение не удастся,", COL_DIM);
+    ui_.text(8, 212, "откроется веб-портал", COL_DIM);
     dotsTime_ = millis();
   }
 
@@ -275,7 +282,9 @@ class App {
     const int n = static_cast<int>((millis() / 400) % 4);
     String dots;
     for (int i = 0; i < n; i++) dots += ".";
-    ui_.textBg(100, 140, dots + "   ", COL_ACCENT, COL_BG);
+    dots += "   ";
+    ui_.textBg(SCREEN_W / 2 - fontTextWidth(dots) / 2, 116,
+               dots, COL_ACCENT, COL_BG);
   }
 
   void showDisplay() {

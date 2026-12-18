@@ -257,6 +257,9 @@ void NetworkManager::begin(StateCallback onStateChange, MessageCallback onMessag
   delay(100);
   WiFi.setSleep(false);
 
+  // Имя устройства в списке клиентов роутера (DHCP Hostname).
+  WiFi.setHostname(DEVICE_NAME);
+
   http_.begin();
   httpRunning_ = true;
 

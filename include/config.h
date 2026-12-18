@@ -3,11 +3,11 @@
 
 #include <Arduino.h>
 
-// Экран
-static const int SCREEN_W = 240;
-static const int SCREEN_H = 320;
+// Экран в горизонтальной ориентации (TFT_eSPI setRotation(1))
+static const int SCREEN_W = 320;
+static const int SCREEN_H = 240;
 static const int HEADER_H = 24;
-static const int MAIN_HEADER_H = 44;
+static const int MAIN_HEADER_H = 50;
 
 // Цвета RGB565
 static const uint16_t COL_BG       = 0x0000; // чёрный
@@ -23,6 +23,8 @@ static const uint16_t COL_ERR      = 0xF800; // красный
 static const uint16_t COL_WARN     = 0xFD20; // оранжевый
 
 // Сеть
+// Имя устройства, которое передаётся роутеру в DHCP-запросе (Hostname).
+static const char* const DEVICE_NAME = "Shepard-Monitor";
 static const uint16_t WS_PORT = 81;
 static const uint16_t HTTP_PORT = 80;
 static const uint32_t WIFI_TIMEOUT_MS = 20000;
