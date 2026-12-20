@@ -63,13 +63,19 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         var disks = HardwareInventory.Disks();
         var adapters = HardwareInventory.NetworkAdapters();
         foreach (var item in settings.Metrics)
-            if (MetricCatalog.ByKey(item.Key) is not null)
-                Metrics.Add(new MetricItemViewModel(item, DevicesFor(item.Key, disks, adapters)));
+        {
+            var def = MetricCatalog.ByKey(item.Key);
+            if (def is null) continue;
+            SanitizeMetricSettings(item, def);
+            Metrics.Add(new MetricItemViewModel(item, DevicesFor(def.Key, disks, adapters)));
+        }
         foreach (var definition in MetricCatalog.All)
             if (!Metrics.Any(x => x.Key == definition.Key))
                 Metrics.Add(new MetricItemViewModel(ToSettings(definition),
                     DevicesFor(definition.Key, disks, adapters)) { IsNew = true });
         ApplyDetectedGpuMax();
+        foreach (var item in Metrics.Where(x => x.SupportsDisplayMode))
+            item.ApplyDisplayModeDefaults();
 
         // Если exe переехал, запись автозапуска должна указывать на текущий путь.
         StartupManager.Set(_startWithWindows);
@@ -529,7 +535,7 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         {
             foreach (var item in Metrics.Where(x => x.IsEnabled))
             {
-                var value = _collector.Read(item.Key, item.Instance);
+                var value = _collector.Read(item.Key, item.Instance, item.DisplayMode);
                 if (value.HasValue && double.IsFinite(value.Value))
                 {
                     item.SetValue(value.Value);
@@ -586,6 +592,8 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
             item.Decimals = definition.Decimals;
             item.Max = definition.Max;
             item.SyncDeviceLabel();
+            if (definition.SupportsDisplayMode)
+                item.DisplayMode = definition.DefaultDisplayMode;
         }
         Host = defaults.Host;
         Port = defaults.Port;
@@ -602,6 +610,8 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
             item.IsNew = item.Key == "vram"; // при сбросе снова подставляем реальный объём VRAM
         }
         ApplyDetectedGpuMax();
+        foreach (var item in Metrics.Where(x => x.SupportsDisplayMode))
+            item.ApplyDisplayModeDefaults();
         ApplyUiSection(defaults.Ui);
         if (IsConnected) _ = _socket.SendAsync("{\"mode\":\"ui\",\"reset\":true}");
         Save();
@@ -614,7 +624,11 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         foreach (var item in Metrics.Where(x => x.IsNew && x.Key == "vram"))
         {
             var totalMb = MetricsCollector.TotalDedicatedGpuMemoryMb();
-            if (totalMb is > 0) item.Max = Math.Round(totalMb.Value);
+            if (totalMb is > 0)
+            {
+                item.Max = Math.Round(totalMb.Value);
+                item.ApplyDisplayModeDefaults();
+            }
         }
     }
 
@@ -627,7 +641,30 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         Decimals = definition.Decimals,
         Max = definition.Max,
         Enabled = false,
+        DisplayMode = definition.SupportsDisplayMode ? definition.DefaultDisplayMode : null,
     };
+
+    /// <summary>
+    /// Чинит настройки, повреждённые старой записью файла в неверной кодировке:
+    /// если Unit/Label содержит '?' или пуст для показателя, у которого есть значение в каталоге,
+    /// берём безопасные значения из каталога.
+    /// </summary>
+    private static void SanitizeMetricSettings(MetricSettings settings, MetricDefinition def)
+    {
+        if (string.IsNullOrWhiteSpace(settings.Label)
+            || settings.Label.Contains("??", StringComparison.Ordinal)
+            || settings.Label.Contains('?', StringComparison.Ordinal))
+            settings.Label = def.Title;
+
+        if (string.IsNullOrWhiteSpace(settings.Unit) && !string.IsNullOrEmpty(def.Unit))
+            settings.Unit = def.Unit;
+        else if (settings.Unit.Contains('?', StringComparison.Ordinal)
+                 || settings.Unit.Contains('\uFFFD', StringComparison.Ordinal))
+            settings.Unit = def.Unit;
+
+        if (def.SupportsDisplayMode && string.IsNullOrWhiteSpace(settings.DisplayMode))
+            settings.DisplayMode = def.DefaultDisplayMode;
+    }
 
     private void RefreshCommands()
     {

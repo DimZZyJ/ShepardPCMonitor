@@ -13,6 +13,9 @@ public sealed class MetricSettings
 
     /// <summary>Выбранное оборудование (диск «C:», сетевой адаптер); "" или null — все сразу.</summary>
     public string? Instance { get; set; }
+
+    /// <summary>Режим отображения: "percent" или "value". Пусто/null — использовать значение из каталога.</summary>
+    public string? DisplayMode { get; set; }
 }
 
 public sealed class AppSettings

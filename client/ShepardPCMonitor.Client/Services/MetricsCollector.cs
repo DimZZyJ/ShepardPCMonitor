@@ -24,7 +24,12 @@ public sealed class MetricsCollector : IDisposable
     /// <param name="instance">
     /// Экземпляр оборудования («C:», имя сетевого адаптера); пусто — суммировать все устройства.
     /// </param>
-    public double? Read(string key, string? instance = null)
+    /// <param name="key">Ключ показателя из <see cref="Models.MetricCatalog"/>.</param>
+    /// <param name="instance">
+    /// Экземпляр оборудования ("C:", имя сетевого адаптера); пусто — агрегировать по умолчанию.
+    /// </param>
+    /// <param name="displayMode">Для поддерживаемых показателей: "percent" или "value".</param>
+    public double? Read(string key, string? instance = null, string? displayMode = null)
     {
         lock (_gate)
         {
@@ -34,9 +39,13 @@ public sealed class MetricsCollector : IDisposable
                 return key switch
                 {
                     "cpu" => Counter("Processor", "% Processor Time", "_Total"),
-                    "ram" => RamLoadPercent(),
+                    "ram" => string.Equals(displayMode, "value", StringComparison.OrdinalIgnoreCase)
+                        ? RamUsedMb()
+                        : RamLoadPercent(),
                     "gpu" => GpuLoadPercent(),
-                    "vram" => GpuDedicatedMemoryMb(),
+                    "vram" => string.Equals(displayMode, "percent", StringComparison.OrdinalIgnoreCase)
+                        ? GpuDedicatedMemoryPercent()
+                        : GpuDedicatedMemoryMb(),
                     "disk_read" => Counter("LogicalDisk", "Disk Read Bytes/sec", DiskInstance(instance)) / BytesPerMb,
                     "disk_write" => Counter("LogicalDisk", "Disk Write Bytes/sec", DiskInstance(instance)) / BytesPerMb,
                     "net_down" => NetworkCounter("Bytes Received/sec", instance) / BytesPerMb,
@@ -137,6 +146,21 @@ public sealed class MetricsCollector : IDisposable
         return GlobalMemoryStatusEx(ref status) ? status.dwMemoryLoad : double.NaN;
     }
 
+    private static double? RamUsedMb()
+    {
+        var status = new MemoryStatusEx { dwLength = (uint)Marshal.SizeOf<MemoryStatusEx>() };
+        if (!GlobalMemoryStatusEx(ref status) || status.ullTotalPhys == 0) return null;
+        var used = status.ullTotalPhys - status.ullAvailPhys;
+        return used / BytesPerMb;
+    }
+
+    public static double? TotalPhysicalMemoryMb()
+    {
+        var status = new MemoryStatusEx { dwLength = (uint)Marshal.SizeOf<MemoryStatusEx>() };
+        if (!GlobalMemoryStatusEx(ref status) || status.ullTotalPhys == 0) return null;
+        return status.ullTotalPhys / BytesPerMb;
+    }
+
     // Категория "GPU Engine" предоставляется самой Windows (dxgkrnl) и работает
     // с любыми WDDM-драйверами. Экземпляры выглядят как
     // pid_1234_luid_0x0_0xD7DE_phys_0_eng_0_engtype_3D — это загрузка движка
@@ -192,6 +216,14 @@ public sealed class MetricsCollector : IDisposable
             totalBytes += value;
         }
         return totalBytes / BytesPerMb;
+    }
+
+    private double? GpuDedicatedMemoryPercent()
+    {
+        var usedMb = GpuDedicatedMemoryMb();
+        var totalMb = TotalDedicatedGpuMemoryMb();
+        if (usedMb is null || totalMb is not > 0) return null;
+        return Math.Clamp(usedMb.Value / totalMb.Value * 100.0, 0, 100);
     }
 
     // Полный объём выделенной памяти DirectX берёт из реестра; WMI AdapterRAM
