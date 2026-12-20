@@ -5,3 +5,6 @@
 .vscode/ipch
 client/**/bin/
 client/**/obj/
+
+artifacts/
+

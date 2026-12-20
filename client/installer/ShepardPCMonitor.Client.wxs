@@ -1,0 +1,73 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  WiX v6 installer for ShepardPCMonitor.Client (per-user, no elevation).
+  Build via client/installer/build-installer.ps1 (it restores the wix dotnet tool
+  and passes PublishDir/ProductVersion).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+      Name="Shepard PC Monitor"
+      Manufacturer="Shepard"
+      Version="$(var.ProductVersion)"
+      UpgradeCode="4F5D4D74-9A7E-4D5D-B3A8-6D5A2D6C0F11"
+      Scope="perUser"
+      Language="1049"
+      Compressed="yes">
+
+    <SummaryInformation Description="Shepard PC Monitor — клиент мониторинга для устройства Shepard" />
+
+    <MajorUpgrade
+        DowngradeErrorMessage="Установлена более новая версия Shepard PC Monitor. Сначала удалите её."
+        Schedule="afterInstallInitialize" />
+
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- Install into %LOCALAPPDATA%\Programs\ShepardPCMonitor (per-user, no admin). -->
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="ShepardPCMonitor" />
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="Shepard PC Monitor" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="DesktopFolder" />
+
+    <!-- Harvest all files from the published (self-contained) output. -->
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(var.PublishDir)\**" />
+    </ComponentGroup>
+
+    <!-- Shortcuts (non-advertised) + install marker/cleanup. Separate from harvested files. -->
+    <Component Id="Shortcuts" Directory="ApplicationProgramsFolder" Guid="B7D9E8A1-2C4F-4A6B-9D1E-3F5A7B9C0D2E">
+      <Shortcut
+          Id="StartMenuShortcut"
+          Name="Shepard PC Monitor"
+          Description="Клиент мониторинга Shepard PC Monitor"
+          Target="[INSTALLFOLDER]ShepardPCMonitor.Client.exe"
+          WorkingDirectory="INSTALLFOLDER" />
+      <Shortcut
+          Id="DesktopShortcut"
+          Directory="DesktopFolder"
+          Name="Shepard PC Monitor"
+          Description="Клиент мониторинга Shepard PC Monitor"
+          Target="[INSTALLFOLDER]ShepardPCMonitor.Client.exe"
+          WorkingDirectory="INSTALLFOLDER" />
+      <RemoveFolder Id="RemoveProgramsFolder" Directory="ApplicationProgramsFolder" On="uninstall" />
+      <RegistryValue
+          Root="HKCU"
+          Key="Software\Shepard\ShepardPCMonitor"
+          Name="InstallDir"
+          Type="string"
+          Value="[INSTALLFOLDER]"
+          KeyPath="yes" />
+    </Component>
+
+    <Feature Id="MainFeature" Title="Shepard PC Monitor" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="Shortcuts" />
+    </Feature>
+  </Package>
+</Wix>

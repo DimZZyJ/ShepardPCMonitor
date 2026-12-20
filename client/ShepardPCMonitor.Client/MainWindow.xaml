@@ -7,6 +7,7 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         Title="Shepard Monitor — клиент" Height="680" Width="980" MinHeight="540" MinWidth="820"
+        Icon="Assets/app.ico"
         Background="#12151C"
         d:DataContext="{d:DesignInstance vm:MainViewModel}">
     <Window.Resources>

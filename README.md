@@ -251,6 +251,18 @@ dotnet run --project client/ShepardPCMonitor.Client/ShepardPCMonitor.Client.cspr
 Если сборка падает из-за `CustomAfterMicrosoftCommonTargets` (расширение C# Dev Kit), удалите эту
 переменную окружения перед `dotnet build`.
 
+### Установщик (MSI)
+
+Сборка self-contained MSI через WiX v6 (на целевой машине .NET не нужен). Требования: Windows, .NET SDK 9+, интернет при первой сборке (скачивается локальный `dotnet tool` `wix`).
+
+```powershell
+powershell -ExecutionPolicy Bypass -File client/installer/build-installer.ps1
+# или с версией:
+powershell -ExecutionPolicy Bypass -File client/installer/build-installer.ps1 -Version 1.2.3
+```
+
+Результат: `artifacts/installer/ShepardPCMonitor.Client-<версия>-win-x64.msi`. Установка per-user (без прав администратора) в `%LOCALAPPDATA%\Programs\ShepardPCMonitor`, создаются ярлыки в меню «Пуск» и на рабочем столе. Подробности: `client/installer/README.md`.
+
 ### Интерфейс
 
 - **Подключение** — `IP / имя`, `Порт WS`, `Интервал, мс`; кнопки «Подключиться», «Отключиться»,

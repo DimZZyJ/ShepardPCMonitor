@@ -1,11 +1,11 @@
-using System.Drawing;
+﻿using System.Drawing;
 using System.Windows.Forms;
 
 namespace ShepardPCMonitor.Client.Services;
 
 /// <summary>
-/// Иконка в системном трее: двойной клик возвращает окно, меню содержит
-/// «Показать» и «Выход». Создаётся один раз на время жизни окна.
+/// Иконка в системном трее: показывает/скрывает окно, даёт выйти
+/// из приложения без обхода закрытия окна в трей.
 /// </summary>
 public sealed class TrayIconService : IDisposable
 {
@@ -15,7 +15,7 @@ public sealed class TrayIconService : IDisposable
     public event Action? OpenRequested;
     public event Action? ExitRequested;
 
-    /// <summary>Иконка видима только пока окно спрятано в трей.</summary>
+    /// <summary>Показана ли иконка (при скрытии в трей — должна быть видна).</summary>
     public bool Visible
     {
         get => !_disposed && _icon.Visible;
@@ -44,6 +44,25 @@ public sealed class TrayIconService : IDisposable
     {
         try
         {
+            // Предпочитаем встроенный ресурс (он же используется как иконка окна/exe).
+            var resource = System.Windows.Application.GetResourceStream(
+                new Uri("pack://application:,,,/Assets/app.ico"));
+            if (resource is not null)
+            {
+                using (resource.Stream)
+                using (var icon = new Icon(resource.Stream))
+                {
+                    return (Icon)icon.Clone();
+                }
+            }
+        }
+        catch
+        {
+            // Переходим к запасным вариантам.
+        }
+
+        try
+        {
             var path = Environment.ProcessPath;
             if (!string.IsNullOrEmpty(path))
             {
@@ -53,8 +72,9 @@ public sealed class TrayIconService : IDisposable
         }
         catch
         {
-            // Значок не извлечён — используем системный.
+            // Запасной вариант ниже.
         }
+
         return SystemIcons.Application;
     }
 
@@ -67,7 +87,7 @@ public sealed class TrayIconService : IDisposable
         }
         catch
         {
-            // Блокировка уведомлений в Windows не должна ломать работу клиента.
+            // Баллон недоступен в некоторых окружениях Windows.
         }
     }
 
