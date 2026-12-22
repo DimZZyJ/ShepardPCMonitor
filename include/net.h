@@ -24,13 +24,14 @@ class NetworkManager {
   using StateCallback = std::function<void(State)>;
   using MessageCallback = std::function<void(const String&)>;
   using BinaryCallback = std::function<void(uint8_t clientNum, uint8_t* data, size_t length)>;
+  using WsEventCallback = std::function<void(int clientCount)>;
 
   NetworkManager();
 
   // Регистрирует HTTP-маршруты и либо подключается к сохранённой сети,
   // либо поднимает точку доступа с веб-порталом настройки.
   void begin(StateCallback onStateChange, MessageCallback onMessage,
-             BinaryCallback onBinary = {});
+             BinaryCallback onBinary = {}, WsEventCallback onWsEvent = {});
   void loop();
 
   State state() const { return state_; }
@@ -42,10 +43,9 @@ class NetworkManager {
   int clientCount();
 
   // Рассылка текстового сообщения всем WS-клиентам (acked для sprite-загрузок).
-  // ?????????<?>??? ?'?????'?????????? ???????+?%?????? ??????? WS-??>?????'???? (acked ???>?? sprite-????????????????).
   void sendWsText(const String& text);
 
-  // ????????? POSIX-??????? ???? ? (????)????????? NTP. ????????? ???????? ????????.
+  // Применяет POSIX-имя часового пояса и перезапускает NTP. Пустое значение = UTC0.
   void applyTimeZone(const String& tz);
 
  private:
@@ -79,6 +79,7 @@ class NetworkManager {
   StateCallback onStateChange_;
   MessageCallback onMessage_;
   BinaryCallback onBinary_;
+  WsEventCallback onWsEvent_;
 
   State state_ = State::Setup;
   String message_;

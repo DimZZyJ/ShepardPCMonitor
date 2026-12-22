@@ -55,7 +55,8 @@ class App {
 
     net_.begin([this](NetworkManager::State state) { onStateChange(state); },
                [this](const String& text) { handleIncoming(text); },
-               [this](uint8_t, uint8_t* data, size_t len) { sprites.appendChunk(data, len); });
+               [this](uint8_t, uint8_t* data, size_t len) { sprites.appendChunk(data, len); },
+               [this](int clientCount) { onWsClientsChanged(clientCount); });
   }
 
   void loop() {
@@ -91,6 +92,27 @@ class App {
   uint8_t textScale_ = 1;
   std::vector<DisplayMessage> messages_;
   std::vector<DisplayLine> lines_;
+
+  void onWsClientsChanged(int clientCount) {
+    if (clientCount != 0) return;
+    if (net_.state() != NetworkManager::State::Connected) return;
+    if (screen_ != Screen::Display && screen_ != Screen::Monitor) return;
+    showWsLost();
+  }
+
+  void showWsLost() {
+    screen_ = Screen::Display;
+    messages_.clear();
+    lines_.clear();
+    monitor_.clear();
+    textColor_ = ui_settings().dispFg;
+    textScale_ = static_cast<uint8_t>(ui_settings().dispScale);
+    messages_.push_back(DisplayMessage("Соединение потеряно", COL_WARN, 2));
+    messages_.push_back(DisplayMessage("Ожидание подключения...", ui_settings().colDim, 1));
+    messages_.push_back(DisplayMessage("IP: " + net_.ipAddress(), ui_settings().colText, 1));
+    rebuildLines();
+    showDisplay();
+  }
 
   void onStateChange(NetworkManager::State state) {
     switch (state) {
@@ -355,7 +377,7 @@ class App {
 
     tft_.fillRect(0, 0, SCREEN_W, MAIN_HEADER_H, S.colPanel);
     if (hasLogo) {
-      // cx=18: ?????? 32 px ??????? ? ????? ???? ?????? (x=2..34).
+      // cx=18: иконка 32 px целиком помещается в шапке слева (x=2..34).
       sprites.drawIconCentered(tft_, 18, MAIN_HEADER_H / 2, S.headerLogo);
     }
     const int tx = hasLogo ? 32 : 4;

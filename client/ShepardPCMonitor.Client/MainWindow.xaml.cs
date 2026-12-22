@@ -18,6 +18,7 @@ public partial class MainWindow : Window
 
         Closing += OnClosing;
         Closed += OnClosed;
+        Loaded += async (_, _) => await _viewModel.AutoConnectOnStartupAsync();
         StateChanged += (_, _) =>
         {
             // Сворачивание кнопкой «min» прячет окно в трей, а не на панель.

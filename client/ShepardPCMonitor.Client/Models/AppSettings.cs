@@ -73,11 +73,11 @@ public sealed class UiHeader
     public string Title { get; set; } = "PC Monitor";
     public bool ShowIp { get; set; } = true;
     public bool ShowClients { get; set; } = true;
-    /// <summary>?????????? ??????? ????? (NTP) ? ?????.</summary>
+    /// <summary>Отображение текущего времени (NTP) в шапке.</summary>
     public bool ShowTime { get; set; }
-    /// <summary>POSIX TZ, ???????? "UTC0" ??? "MSK-3".</summary>
+    /// <summary>POSIX TZ, например "UTC0" или "MSK-3".</summary>
     public string TimeZone { get; set; } = "UTC0";
-    /// <summary>???? ??????-???????? 0..7, -1 ? ??? ????????.</summary>
+    /// <summary>Номер иконки-логотипа 0..7, -1 — без иконки.</summary>
     public int Logo { get; set; } = -1;
 }
 

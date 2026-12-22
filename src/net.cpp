@@ -447,7 +447,7 @@ function fillForm(){
   $('hTitle').value = S.header.title;
   const tzSel = $('tz');
   if (![...tzSel.options].some(o => o.value === S.header.timeZone)) {
-    const o = document.createElement('option'); o.value = S.header.timeZone || 'UTC0'; o.textContent = (S.header.timeZone || 'UTC0') + ' (????)'; tzSel.appendChild(o);
+    const o = document.createElement('option'); o.value = S.header.timeZone || 'UTC0'; o.textContent = (S.header.timeZone || 'UTC0') + ' (свой)'; tzSel.appendChild(o);
   }
   tzSel.value = S.header.timeZone || 'UTC0';
   $('logo').value = String(S.header.logo);
@@ -614,10 +614,11 @@ void NetworkManager::generateApPassword() {
 }
 
 void NetworkManager::begin(StateCallback onStateChange, MessageCallback onMessage,
-                           BinaryCallback onBinary) {
+                           BinaryCallback onBinary, WsEventCallback onWsEvent) {
   onStateChange_ = std::move(onStateChange);
   onMessage_ = std::move(onMessage);
   onBinary_ = std::move(onBinary);
+  onWsEvent_ = std::move(onWsEvent);
 
   http_.on("/", [this]() { handleRoot(); });
   http_.on("/wifi", [this]() { handleWifiPage(); });
@@ -749,10 +750,10 @@ void NetworkManager::applyTimeZone(const String& tz) {
   String zone = tz;
   zone.trim();
   if (!zone.length()) zone = "UTC0";
-  // POSIX TZ: ????????????? ???????? ? ?????? (MSK = UTC+3 => "MSK-3").
+  // POSIX TZ: смещение задаётся с обратным знаком (MSK = UTC+3 => "MSK-3").
   setenv("TZ", zone.c_str(), 1);
   tzset();
-  // NTP: pool.ntp.org + time.google.com. ??????? ????????? ?????????.
+  // NTP: pool.ntp.org + time.google.com. Синхронизация фоновая.
   configTzTime(zone.c_str(), "pool.ntp.org", "time.google.com");
   Serial.printf("[TIME] TZ=%s, NTP started\n", zone.c_str());
 }
@@ -995,6 +996,7 @@ void NetworkManager::handleWebSocket(uint8_t num, WStype_t type, uint8_t* payloa
       const IPAddress ip = webSocket_.remoteIP(num);
       Serial.printf("[WS] Клиент %u подключился с %u.%u.%u.%u\n", num, ip[0], ip[1], ip[2], ip[3]);
       webSocket_.sendTXT(num, "connected");
+      if (onWsEvent_) onWsEvent_(static_cast<int>(webSocket_.connectedClients()));
       break;
     }
     case WStype_TEXT: {
@@ -1010,6 +1012,8 @@ void NetworkManager::handleWebSocket(uint8_t num, WStype_t type, uint8_t* payloa
     }
     case WStype_DISCONNECTED:
       Serial.printf("[WS] Клиент %u отключился\n", num);
+      // connectedClients() уже учитывает отключение.
+      if (onWsEvent_) onWsEvent_(static_cast<int>(webSocket_.connectedClients()));
       break;
     default:
       break;

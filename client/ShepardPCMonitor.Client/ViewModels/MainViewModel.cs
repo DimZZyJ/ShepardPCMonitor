@@ -419,6 +419,14 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         }
     }
 
+    /// <summary>Автоподключение при запуске по сохранённым настройкам.</summary>
+    public async Task AutoConnectOnStartupAsync()
+    {
+        if (IsConnected || IsBusy) return;
+        if (string.IsNullOrWhiteSpace(Host)) return;
+        await ConnectAsync();
+    }
+
     private async Task ConnectAsync()
     {
         if (IsBusy || IsConnected) return;

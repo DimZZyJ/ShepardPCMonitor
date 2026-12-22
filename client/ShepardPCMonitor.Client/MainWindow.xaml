@@ -509,7 +509,7 @@
                                               SelectedIndex="{Binding UiLogoIndex}"/>
                                 </WrapPanel>
                                 <WrapPanel Margin="0,6,0,0">
-                                    <TextBlock Text="??????? ???? (POSIX TZ)" Style="{StaticResource UiFieldLabel}" Margin="0,0,4,0"/>
+                                    <TextBlock Text="Часовой пояс (POSIX TZ)" Style="{StaticResource UiFieldLabel}" Margin="0,0,4,0"/>
                                     <ComboBox Width="260" IsEditable="True"
                                               Text="{Binding UiTimeZone, UpdateSourceTrigger=LostFocus}">
                                         <sys:String>UTC0</sys:String>
