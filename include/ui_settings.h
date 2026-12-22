@@ -24,13 +24,14 @@ struct UiSettings {
   int columns;   // 1 | 2 колонки
   bool bigValue; // rowStyle "big": крупные числа без полоски
 
-  // Шапка.
+  // ?????.
   bool headerEnabled;
   String headerTitle;
   bool showIp;
   bool showClients;
-  int headerLogo; // слот иконки 0..7, -1 — без логотипа
-
+  bool showTime;
+  String timeZone; // POSIX TZ (???????? "UTC0", "MSK-3")
+  int headerLogo; // ???? ?????? 0..7, -1 ? ??? ????????
   // Текстовый режим: цвет/масштаб сообщений по умолчанию и фон тела.
   uint16_t dispFg;
   int dispScale; // 1 | 2

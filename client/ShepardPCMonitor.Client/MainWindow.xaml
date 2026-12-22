@@ -509,11 +509,32 @@
                                               SelectedIndex="{Binding UiLogoIndex}"/>
                                 </WrapPanel>
                                 <WrapPanel Margin="0,6,0,0">
+                                    <TextBlock Text="??????? ???? (POSIX TZ)" Style="{StaticResource UiFieldLabel}" Margin="0,0,4,0"/>
+                                    <ComboBox Width="260" IsEditable="True"
+                                              Text="{Binding UiTimeZone, UpdateSourceTrigger=LostFocus}">
+                                        <sys:String>UTC0</sys:String>
+                                        <sys:String>MSK-3</sys:String>
+                                        <sys:String>EET-2EEST,M3.5.0/3,M10.5.0/4</sys:String>
+                                        <sys:String>SAMT-4</sys:String>
+                                        <sys:String>YEKT-5</sys:String>
+                                        <sys:String>OMST-6</sys:String>
+                                        <sys:String>KRAT-7</sys:String>
+                                        <sys:String>IRKT-8</sys:String>
+                                        <sys:String>VLAT-10</sys:String>
+                                        <sys:String>CET-1CEST,M3.5.0,M10.5.0/3</sys:String>
+                                        <sys:String>GMT0BST,M3.5.0/1,M10.5.0</sys:String>
+                                        <sys:String>EST5EDT,M3.2.0,M11.1.0</sys:String>
+                                        <sys:String>PST8PDT,M3.2.0,M11.1.0</sys:String>
+                                    </ComboBox>
+                                    <TextBlock Text="(UTC+3 = MSK-3)" Foreground="#71829A" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="12"/>
+                                </WrapPanel>
+                                <WrapPanel Margin="0,6,0,0">
                                     <TextBlock Text="Заголовок" Style="{StaticResource UiFieldLabel}" Margin="0,0,4,0"/>
                                     <TextBox Text="{Binding UiHeaderTitle, UpdateSourceTrigger=PropertyChanged}" Width="160"/>
                                     <CheckBox Content="Шапка" Margin="12,0,0,0" VerticalAlignment="Center" IsChecked="{Binding UiHeaderEnabled}"/>
                                     <CheckBox Content="IP" Margin="8,0,0,0" VerticalAlignment="Center" IsChecked="{Binding UiShowIp}"/>
                                     <CheckBox Content="Клиенты" Margin="8,0,0,0" VerticalAlignment="Center" IsChecked="{Binding UiShowClients}"/>
+                                    <CheckBox Content="Время" Margin="0,0,8,0" VerticalAlignment="Center" IsChecked="{Binding UiShowTime}"/>
                                 </WrapPanel>
 
                                 <TextBlock Text="Экран и текст" Style="{StaticResource UiGroupTitle}"/>

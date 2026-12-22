@@ -59,6 +59,8 @@ void UiSettings::resetDefaults() {
   headerTitle = "PC Monitor";
   showIp = true;
   showClients = true;
+  showTime = false;
+  timeZone = "UTC0";
   headerLogo = -1;
 
   dispFg = COL_TEXT;
@@ -106,6 +108,13 @@ bool UiSettings::applyFromJson(const String& scope) {
     }
     showIp = readBool(header, "showIp", showIp);
     showClients = readBool(header, "showClients", showClients);
+    showTime = readBool(header, "showTime", showTime);
+    const String tz = jsonString(header, "timeZone", found);
+    if (found) {
+      timeZone = tz;
+      timeZone.trim();
+      if (timeZone.length() == 0 || timeZone.length() > 48) timeZone = "UTC0";
+    }
     headerLogo = readInt(header, "logo", headerLogo, -1, SPRITE_ICON_SLOTS - 1);
   }
 
@@ -143,7 +152,9 @@ String UiSettings::toJson() const {
          ",\"title\":\"" + jsonEscape(headerTitle) +
          "\",\"showIp\":" + String(showIp ? "true" : "false") +
          ",\"showClients\":" + String(showClients ? "true" : "false") +
-         ",\"logo\":" + String(headerLogo) + "},";
+         ",\"showTime\":" + String(showTime ? "true" : "false") +
+         ",\"timeZone\":\"" + jsonEscape(timeZone) +
+         "\",\"logo\":" + String(headerLogo) + "},";
   out += "\"display\":{\"fg\":\"" + hexColor(dispFg) +
          "\",\"scale\":" + String(dispScale) +
          ",\"rotation\":" + String(dispRotation) + "},";

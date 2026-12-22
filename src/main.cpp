@@ -10,6 +10,7 @@
 #include "sprites.h"
 #include "ui.h"
 #include "ui_settings.h"
+#include <time.h>
 
 namespace {
 
@@ -266,6 +267,7 @@ class App {
     textColor_ = ui_settings().dispFg;
     textScale_ = static_cast<uint8_t>(ui_settings().dispScale);
     ui_apply_rotation(tft_);  // меняет SCREEN_W/SCREEN_H — ниже полный перерисов
+    net_.applyTimeZone(ui_settings().timeZone);
     headerLine1_ = headerLine2_ = "";
     monitor_.invalidate();
     if (screen_ == Screen::Monitor) showMonitor();
@@ -290,10 +292,25 @@ class App {
     }
   }
 
+  String currentTimeText() const {
+    if (!ui_settings().showTime) return String("");
+    struct tm timeinfo;
+    if (!getLocalTime(&timeinfo, 0)) return String("--:--");
+    if ((timeinfo.tm_year + 1900) < 2020) return String("--:--");
+    char buf[6];
+    snprintf(buf, sizeof(buf), "%02d:%02d", timeinfo.tm_hour, timeinfo.tm_min);
+    return String(buf);
+  }
+
   void drawDisplayHeader() {
     const UiSettings& S = ui_settings();
     if (!S.headerEnabled) return;
+    const String timeText = currentTimeText();
     String line1 = S.showIp ? "IP: " + net_.ipAddress() : String("");
+    if (timeText.length()) {
+      if (line1.length()) line1 += "  ";
+      line1 += timeText;
+    }
     String line2 = S.showClients ? "WS :81  Clients: " + String(net_.clientCount()) : String("");
     if (line1 == headerLine1_ && line2 == headerLine2_) return;
     headerLine1_ = line1;
@@ -327,22 +344,30 @@ class App {
       if (info.length()) info += "  ";
       info += "WS: " + String(net_.clientCount());
     }
+    const String timeText = currentTimeText();
     const bool hasLogo = S.headerLogo >= 0 && sprites.hasIcon(S.headerLogo);
     const String line1 = S.headerTitle;
     const String line2 = info;
-    if (line1 == headerLine1_ && line2 == headerLine2_) return;
+    const String cacheKey = line2 + "|" + timeText;
+    if (line1 == headerLine1_ && cacheKey == headerLine2_) return;
     headerLine1_ = line1;
-    headerLine2_ = line2;
+    headerLine2_ = cacheKey;
 
     tft_.fillRect(0, 0, SCREEN_W, MAIN_HEADER_H, S.colPanel);
     if (hasLogo) {
-      // cx=18: иконка 32 px целиком в пределах шапки (x=2..34).
+      // cx=18: ?????? 32 px ??????? ? ????? ???? ?????? (x=2..34).
       sprites.drawIconCentered(tft_, 18, MAIN_HEADER_H / 2, S.headerLogo);
     }
     const int tx = hasLogo ? 32 : 4;
-    const int maxGlyphs = (SCREEN_W - tx - 4) / FONT_CHAR_W;
-    ui_.text(tx, 2, fontEllipsize(line1, maxGlyphs), S.colAccent);
-    ui_.text(tx, 18, fontEllipsize(line2, maxGlyphs), S.colDim);
+    const int rightReserve = timeText.length() ? (fontTextWidth(timeText) + 8) : 0;
+    const int maxGlyphs1 = (SCREEN_W - tx - 4) / FONT_CHAR_W;
+    const int maxGlyphs2 = (SCREEN_W - tx - 4 - rightReserve) / FONT_CHAR_W;
+    ui_.text(tx, 2, fontEllipsize(line1, maxGlyphs1), S.colAccent);
+    ui_.text(tx, 18, fontEllipsize(line2, maxGlyphs2 > 0 ? maxGlyphs2 : 1), S.colDim);
+    if (timeText.length()) {
+      const int tw = fontTextWidth(timeText);
+      ui_.text(SCREEN_W - 4 - tw, 18, timeText, S.colText);
+    }
   }
 
   void rebuildLines() {

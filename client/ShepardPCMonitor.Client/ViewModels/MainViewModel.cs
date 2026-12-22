@@ -42,10 +42,12 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
     private bool _uiHeaderEnabled;
     private string _uiHeaderTitle = "PC Monitor";
     private bool _uiShowIp, _uiShowClients;
+    private bool _uiShowTime;
     private int _uiLogo = -1;
     private string _uiDisplayFg = "#FFFFFF";
     private int _uiDisplayScale = 1;
     private int _uiDisplayRotation;
+    private string _uiTimeZone = "UTC0";
     private bool _uiBgEnabled;
     private int _uiBgSlot;
     private string _backgroundFile = "";
@@ -207,6 +209,8 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
     public bool UiHeaderEnabled { get => _uiHeaderEnabled; set { if (SetProperty(ref _uiHeaderEnabled, value)) Save(); } }
     public bool UiShowIp { get => _uiShowIp; set { if (SetProperty(ref _uiShowIp, value)) Save(); } }
     public bool UiShowClients { get => _uiShowClients; set { if (SetProperty(ref _uiShowClients, value)) Save(); } }
+    public bool UiShowTime { get => _uiShowTime; set { if (SetProperty(ref _uiShowTime, value)) Save(); } }
+    public string UiTimeZone { get => _uiTimeZone; set { if (SetProperty(ref _uiTimeZone, string.IsNullOrWhiteSpace(value) ? "UTC0" : value.Trim())) Save(); } }
     public bool UiBgEnabled { get => _uiBgEnabled; set { if (SetProperty(ref _uiBgEnabled, value)) Save(); } }
 
     // Индексы для ComboBox (0-based соответствие спискам в XAML).
@@ -234,6 +238,8 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         UiHeaderTitle = ui.Header.Title;
         UiShowIp = ui.Header.ShowIp;
         UiShowClients = ui.Header.ShowClients;
+        UiShowTime = ui.Header.ShowTime;
+        UiTimeZone = ui.Header.TimeZone;
         UiLogo = ui.Header.Logo;
         UiDisplayFg = ui.Display.Fg;
         UiDisplayScale = ui.Display.Scale;
@@ -259,7 +265,7 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         Header = new UiHeader
         {
             Enabled = UiHeaderEnabled, Title = UiHeaderTitle, ShowIp = UiShowIp,
-            ShowClients = UiShowClients, Logo = UiLogo,
+            ShowClients = UiShowClients, ShowTime = UiShowTime, TimeZone = UiTimeZone, Logo = UiLogo,
         },
         Display = new UiDisplay
         {
@@ -279,7 +285,7 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
                           dim = UiDim, accent = UiAccent, track = UiTrack },
             layout = new { columns = UiColumns, rowStyle = UiBigValue ? "big" : "bar" },
             header = new { enabled = UiHeaderEnabled, title = UiHeaderTitle, showIp = UiShowIp,
-                           showClients = UiShowClients, logo = UiLogo },
+                           showClients = UiShowClients, showTime = UiShowTime, timeZone = UiTimeZone, logo = UiLogo },
             display = new { fg = UiDisplayFg, scale = UiDisplayScale, rotation = NormalizeRotation(UiDisplayRotation) },
             background = new { enabled = UiBgEnabled, slot = UiBgSlot },
         };

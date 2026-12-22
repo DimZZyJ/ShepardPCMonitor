@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <esp_system.h>
 #include <esp_wifi.h>
+#include <time.h>
 
 namespace {
 
@@ -332,14 +333,35 @@ canvas#prev{border:1px solid #2c374a;border-radius:6px;image-rendering:pixelated
     <div class="hint">Поворот применяется ко всему изображению на дисплее.
       Фон под 90°/270° нужно загрузить заново — под размер 240×320.</div>
   </div>
-  <div class="card">
+    <div class="card">
     <b>Шапка</b>
     <div class="row">
       <label class="checkbox"><input type="checkbox" id="hEn">Показывать</label>
       <label class="checkbox"><input type="checkbox" id="hIp">IP</label>
       <label class="checkbox"><input type="checkbox" id="hCl">Клиенты WS</label>
+      <label class="checkbox"><input type="checkbox" id="hTime">Время</label>
     </div>
     <label class="f">Заголовок <input type="text" id="hTitle" maxlength="24"></label>
+    <div class="row" style="margin-top:8px">
+      <label class="f">Часовой пояс
+        <select id="tz">
+          <option value="UTC0">UTC (UTC0)</option>
+          <option value="MSK-3">Москва (MSK-3, UTC+3)</option>
+          <option value="EET-2EEST,M3.5.0/3,M10.5.0/4">Киев/Вост. Европа (EET-2)</option>
+          <option value="SAMT-4">Самара (SAMT-4, UTC+4)</option>
+          <option value="YEKT-5">Екатеринбург (YEKT-5, UTC+5)</option>
+          <option value="OMST-6">Омск (OMST-6, UTC+6)</option>
+          <option value="KRAT-7">Красноярск (KRAT-7, UTC+7)</option>
+          <option value="IRKT-8">Иркутск (IRKT-8, UTC+8)</option>
+          <option value="VLAT-10">Владивосток (VLAT-10, UTC+10)</option>
+          <option value="CET-1CEST,M3.5.0,M10.5.0/3">Центр. Европа (CET-1)</option>
+          <option value="GMT0BST,M3.5.0/1,M10.5.0">Лондон (GMT/BST)</option>
+          <option value="EST5EDT,M3.2.0,M11.1.0">US Eastern (EST5EDT)</option>
+          <option value="PST8PDT,M3.2.0,M11.1.0">US Pacific (PST8PDT)</option>
+        </select>
+      </label>
+    </div>
+    <div class="hint">Время берётся по NTP после подключения к Wi-Fi. POSIX TZ: для UTC+3 указывайте <code>MSK-3</code> (знак обратный).</div>
   </div>
   <div class="card">
     <b>Текстовый режим</b>
@@ -361,7 +383,7 @@ const S = {
   theme:{bg:'#000000',panel:'#102020',panel2:'#1a4040',text:'#ffffff',dim:'#828282',
          accent:'#00ffff',track:'#1a4040'},
   layout:{columns:1,rowStyle:'bar'},
-  header:{enabled:true,title:'PC Monitor',showIp:true,showClients:true,logo:-1},
+  header:{enabled:true,title:'PC Monitor',showIp:true,showClients:true,showTime:false,timeZone:'UTC0',logo:-1},
   display:{fg:'#ffffff',scale:1,rotation:0},
   background:{enabled:false,slot:0}
 };
@@ -421,7 +443,13 @@ function fillForm(){
   $('cTrack').value = S.theme.track;
   $('columns').value = String(S.layout.columns); $('rowStyle').value = S.layout.rowStyle;
   $('hEn').checked = S.header.enabled; $('hIp').checked = S.header.showIp;
-  $('hCl').checked = S.header.showClients; $('hTitle').value = S.header.title;
+  $('hCl').checked = S.header.showClients; $('hTime').checked = !!S.header.showTime;
+  $('hTitle').value = S.header.title;
+  const tzSel = $('tz');
+  if (![...tzSel.options].some(o => o.value === S.header.timeZone)) {
+    const o = document.createElement('option'); o.value = S.header.timeZone || 'UTC0'; o.textContent = (S.header.timeZone || 'UTC0') + ' (????)'; tzSel.appendChild(o);
+  }
+  tzSel.value = S.header.timeZone || 'UTC0';
   $('logo').value = String(S.header.logo);
   $('dFg').value = S.display.fg; $('dScale').value = String(S.display.scale);
   $('dRot').value = String(S.display.rotation);
@@ -435,7 +463,9 @@ function readForm(){
   S.theme.track = $('cTrack').value;
   S.layout.columns = +$('columns').value; S.layout.rowStyle = $('rowStyle').value;
   S.header.enabled = $('hEn').checked; S.header.showIp = $('hIp').checked;
-  S.header.showClients = $('hCl').checked; S.header.title = $('hTitle').value.slice(0,24);
+  S.header.showClients = $('hCl').checked; S.header.showTime = $('hTime').checked;
+  S.header.title = $('hTitle').value.slice(0,24);
+  S.header.timeZone = $('tz').value;
   S.header.logo = +$('logo').value;
   S.display.fg = $('dFg').value; S.display.scale = +$('dScale').value;
   S.display.rotation = +$('dRot').value;
@@ -477,6 +507,7 @@ function updatePreview(){
     const parts = [];
     if (S.header.showIp) parts.push('IP: ' + location.hostname);
     if (S.header.showClients) parts.push('WS: 1');
+    if (S.header.showTime) parts.push('12:34');
     x.fillStyle = S.theme.dim; x.font = '10px monospace';
     x.fillText(parts.join('   '), 6, 28);
     top = 38;
@@ -704,12 +735,26 @@ void NetworkManager::finishConnect() {
   }
 
   startServers();
+  applyTimeZone(ui_settings().timeZone);
   message_ = "";
   setState(State::Connected);
   Serial.print(F("[WiFi] Подключено: "));
   Serial.println(WiFi.SSID());
   Serial.print(F("[WiFi] IP: "));
   Serial.println(WiFi.localIP());
+}
+
+void NetworkManager::applyTimeZone(const String& tz) {
+  if (WiFi.status() != WL_CONNECTED) return;
+  String zone = tz;
+  zone.trim();
+  if (!zone.length()) zone = "UTC0";
+  // POSIX TZ: ????????????? ???????? ? ?????? (MSK = UTC+3 => "MSK-3").
+  setenv("TZ", zone.c_str(), 1);
+  tzset();
+  // NTP: pool.ntp.org + time.google.com. ??????? ????????? ?????????.
+  configTzTime(zone.c_str(), "pool.ntp.org", "time.google.com");
+  Serial.printf("[TIME] TZ=%s, NTP started\n", zone.c_str());
 }
 
 void NetworkManager::stopAp() {
