@@ -230,6 +230,7 @@ class App {
   }
 
   void showDisplay() {
+    rebuildLines();
     ui_.clear(ui_settings().colBg);
     headerLine1_ = headerLine2_ = "";
     drawDisplayHeader();
@@ -420,14 +421,22 @@ class App {
     } else {
       tft_.fillRect(0, bodyTop, SCREEN_W, SCREEN_H - bodyTop, S.colBg);
     }
-    int bottom = SCREEN_H - 2;
-    for (int i = static_cast<int>(lines_.size()) - 1; i >= 0; i--) {
+    const int bodyBottom = SCREEN_H - 2;
+    const int availableHeight = bodyBottom - bodyTop;
+    int visibleHeight = 0;
+    size_t firstVisible = lines_.size();
+    while (firstVisible > 0) {
+      const int height = FONT_CHAR_H * lines_[firstVisible - 1].scale;
+      if (visibleHeight + height > availableHeight) break;
+      visibleHeight += height;
+      --firstVisible;
+    }
+
+    int top = bodyTop;
+    for (size_t i = firstVisible; i < lines_.size(); ++i) {
       const DisplayLine& line = lines_[i];
-      const int height = FONT_CHAR_H * line.scale;
-      const int top = bottom - height;
-      if (top < bodyTop) break;
       fontDrawText(tft_, 2, top, line.text, line.color, line.scale);
-      bottom = top;
+      top += FONT_CHAR_H * line.scale;
     }
   }
 
