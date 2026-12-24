@@ -109,6 +109,22 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         _socket.TextReceived += OnSocketText;
     }
 
+    public string SensorAccessWarning
+    {
+        get
+        {
+            if (!LibreHardwareMonitor.PawnIo.PawnIo.IsInstalled)
+                return "Для температуры CPU и других низкоуровневых датчиков требуется драйвер PawnIO. Он не установлен. Установите его с официального сайта https://pawnio.eu, затем полностью перезапустите клиент. Запуск от администратора не заменяет установку драйвера.";
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            var principal = new System.Security.Principal.WindowsPrincipal(identity);
+            return principal.IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator)
+                ? ""
+                : "PawnIO установлен. Если температура CPU недоступна, полностью закройте клиент через меню трея и запустите от имени администратора.";
+        }
+    }
+
+    public bool HasSensorAccessWarning => SensorAccessWarning.Length > 0;
+
     public ObservableCollection<MetricItemViewModel> Metrics { get; } = [];
     public ObservableCollection<MetricItemViewModel> AddedMetrics { get; } = [];
     public RelayCommand RemoveMetricCommand { get; }
@@ -129,12 +145,13 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         return true;
     }
 
-    private static IReadOnlyList<DeviceOption> DevicesFor(
+    private IReadOnlyList<DeviceOption> DevicesFor(
         string key, IReadOnlyList<DeviceOption> disks, IReadOnlyList<DeviceOption> adapters) =>
         MetricCatalog.ByKey(key)?.Devices switch
         {
             DeviceSource.Disk => disks,
             DeviceSource.Network => adapters,
+            DeviceSource.Sensor => _collector.SensorDevices(key),
             _ => Array.Empty<DeviceOption>(),
         };
 
@@ -584,9 +601,17 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         var values = new Dictionary<string, double>(StringComparer.Ordinal);
         try
         {
-            foreach (var item in Metrics.Where(x => x.IsEnabled))
+            var requested = Metrics.Where(x => x.IsEnabled)
+                .Select(item => (Item: item, Instance: item.Instance, Mode: item.DisplayMode)).ToArray();
+            var readings = await Task.Run(() => requested.Select(request =>
+                (Request: request, Value: _collector.Read(request.Item.Key, request.Instance, request.Mode))).ToArray());
+            if (!IsConnected) return;
+            foreach (var reading in readings)
             {
-                var value = _collector.Read(item.Key, item.Instance, item.DisplayMode);
+                var item = reading.Request.Item;
+                if (!item.IsEnabled || item.Instance != reading.Request.Instance || item.DisplayMode != reading.Request.Mode)
+                    continue;
+                var value = reading.Value;
                 if (value.HasValue && double.IsFinite(value.Value))
                 {
                     item.SetValue(value.Value);

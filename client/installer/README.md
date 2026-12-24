@@ -1,51 +1,77 @@
 # Shepard PC Monitor — установщик клиента
 
-Сборка MSI-инсталятора (WiX v6, self-contained `win-x64`, .NET на целевой машине не нужен).
+Сборка общего `Setup.exe` (WiX v6 Burn): официальный драйвер PawnIO при необходимости + self-contained клиент `win-x64`. Устанавливать .NET на целевом ПК не нужно.
 
 ## Требования для сборки
 
-- Windows
-- .NET SDK 9+ (`dotnet --info`)
-- Доступ в интернет при первой сборке (скачивается локальный dotnet tool `wix` версии 6.0.1)
+- Windows, .NET SDK 9+.
+- Интернет для восстановления WiX 6.0.1, его расширений, NuGet и первой загрузки PawnIO.
+- Сборка не устанавливает драйвер на компьютере разработчика и не требует повышения прав.
 
 ## Сборка
 
 Из корня репозитория:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File client/installer/build-installer.ps1
+powershell -ExecutionPolicy Bypass -File client/installer/build-installer.ps1 -Version 1.0.1
 ```
 
-С указанием версии:
+Результаты в `artifacts/installer/`:
+
+- **`ShepardPCMonitor.Client-<версия>-win-x64-Setup.exe`** — основной установщик, включает PawnIO и клиент. Распространяйте этот файл.
+- `ShepardPCMonitor.Client-<версия>-win-x64.msi` — только клиент, без установки драйвера.
+
+Для офлайн-повторной сборки можно передать заранее скачанный официальный установщик:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File client/installer/build-installer.ps1 -Version 1.2.3
+powershell -ExecutionPolicy Bypass -File client/installer/build-installer.ps1 -Version 1.0.1 -PawnIOInstaller "C:\Downloads\PawnIO_setup.exe"
 ```
 
-Результат: `artifacts/installer/ShepardPCMonitor.Client-<версия>-win-x64.msi`.
+Закреплена версия PawnIO **2.2.0** с официального релиза:
+https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0
+
+Скрипт проверяет SHA-256 `1f519a22e47187f70a1379a48ca604981c4fcf694f4e65b734aaa74a9fba3032` и действительную Authenticode-подпись `namazso.eu`. Несовпадение останавливает сборку. Автоматически загруженный файл кэшируется в `artifacts/installer/dependencies/`. Для обновления версии нужно явно обновить версию и проверенный хеш в скрипте. Официальный установщик встраивается без изменений; он разрешает такое распространение. Используется обычная подписанная редакция, не `-unrestricted`.
 
 ## Установка
 
-Инсталлятор per-user (без прав администратора), ставит в
-`%LOCALAPPDATA%\Programs\ShepardPCMonitor` и создаёт ярлыки в меню «Пуск» и на рабочем столе.
+Запустите **Setup.exe**, не MSI. Интернет при установке не требуется: оба пакета внутри.
 
-Запуск: двойной клик по MSI, либо:
+1. Проверяются `DisplayVersion` PawnIO в 32- и 64-битной ветках HKLM Uninstall.
+2. Если PawnIO уже установлен, шаг драйвера пропускается (любая установленная версия; принудительного обновления/понижения нет).
+3. Если драйвера нет, запускается официальный установщик с `-install -silent`. Windows запрашивает UAC, поскольку драйвер системный. Ошибка или отказ в повышении прав не игнорируются.
+4. Клиент ставится per-user в `%LOCALAPPDATA%\Programs\ShepardPCMonitor`, с ярлыками в меню «Пуск» и на рабочем столе.
+
+Код драйвера `3010` учитывается как необходимость перезагрузки; принудительная перезагрузка не выполняется при `/norestart`. После установки драйвера полностью перезапустите клиент. Для низкоуровневых датчиков клиенту по-прежнему могут требоваться права администратора; установщик не меняет права доступа к драйверу и не отключает защиту Windows.
+
+Тихая установка (нужны права на установку драйвера, если он отсутствует):
 
 ```powershell
-msiexec /i "artifacts\installer\ShepardPCMonitor.Client-1.0.0-win-x64.msi"
+.\ShepardPCMonitor.Client-1.0.1-win-x64-Setup.exe /quiet /norestart /log setup.log
 ```
 
-Тихая установка/удаление:
+Удаление — через «Установленные приложения» или `Setup.exe /uninstall`. **PawnIO не удаляется** при удалении клиента и откате установки: он является общей зависимостью и может использоваться другими программами. При необходимости его можно удалить отдельно через Windows.
+
+MSI остаётся доступен для управляемого развёртывания при уже установленном PawnIO:
 
 ```powershell
-msiexec /i "...\ShepardPCMonitor.Client-1.0.0-win-x64.msi" /qn
-msiexec /x "...\ShepardPCMonitor.Client-1.0.0-win-x64.msi" /qn
+msiexec /i "ShepardPCMonitor.Client-1.0.1-win-x64.msi" /qn
+msiexec /x "ShepardPCMonitor.Client-1.0.1-win-x64.msi" /qn
 ```
+
+## Проверка перед выпуском
+
+Сборка проверяет синтаксис WiX и формирование обоих пакетов. Установку проверяйте отдельно на тестовой Windows:
+
+- Без PawnIO: Setup запрашивает UAC, устанавливает драйвер, затем клиент; температура CPU проверяется в клиенте.
+- С установленным PawnIO (также 32-битная ветка реестра): драйвер не переустанавливается.
+- Отказ UAC/ошибка драйвера: установка не сообщает об успехе.
+- Обновление клиента и удаление: PawnIO остаётся установленным.
+- Перезагрузка: код 3010 обрабатывается, `/norestart` не перезапускает ПК.
 
 ## Примечания
 
-- Публикация выполняется как self-contained (`PublishSingleFile=false`), поэтому рядом с exe
-  лежат runtime-файлы — это намеренно для надёжной работы WPF/WinForms.
-- Версия MSI берётся из параметра `-Version` (формат `Major.Minor.Build`).
-- `UpgradeCode` фиксирован в `client/installer/ShepardPCMonitor.Client.wxs`; не меняйте его,
-  иначе обновление поверх старой версии перестанет работать.
+- Пока поддерживается только `win-x64` для общего установщика.
+- Публикация self-contained, `PublishSingleFile=false`: runtime-файлы рядом с EXE нужны WPF/WinForms.
+- Расширения WiX сохраняются в `.wix/` (исключено из Git).
+- Версия задаётся `-Version`; при обновлении повышайте её.
+- UpgradeCode MSI в `ShepardPCMonitor.Client.wxs` и Bundle в `ShepardPCMonitor.Bundle.wxs` фиксированы — не меняйте их для обычных обновлений.

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:bal="http://wixtoolset.org/schemas/v4/wxs/bal"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <Bundle Name="Shepard PC Monitor" Manufacturer="Shepard"
+          Version="$(var.ProductVersion)" UpgradeCode="BA2BB6D5-6849-42C6-B4DA-CBDB4028E628">
+    <BootstrapperApplication>
+      <bal:WixStandardBootstrapperApplication Theme="hyperlinkLicense"
+          LicenseUrl="https://pawnio.eu" SuppressOptionsUI="yes" />
+    </BootstrapperApplication>
+
+    <util:RegistrySearch Id="FindPawnIO64" Variable="PawnIO64Installed"
+        Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO"
+        Value="DisplayVersion" Result="exists" Bitness="always64" />
+    <util:RegistrySearch Id="FindPawnIO32" Variable="PawnIO32Installed"
+        Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO"
+        Value="DisplayVersion" Result="exists" Bitness="always32" />
+
+    <Chain>
+      <ExePackage Id="PawnIO" DisplayName="PawnIO — драйвер аппаратных датчиков"
+          SourceFile="$(var.PawnIOInstaller)" Compressed="yes"
+          DetectCondition="PawnIO64Installed OR PawnIO32Installed"
+          InstallArguments="-install -silent" PerMachine="yes"
+          Permanent="yes" Vital="yes">
+        <ExitCode Value="0" Behavior="success" />
+        <ExitCode Value="3010" Behavior="scheduleReboot" />
+        <ExitCode Behavior="error" />
+      </ExePackage>
+      <MsiPackage Id="Client" SourceFile="$(var.ClientMsi)" Compressed="yes" Vital="yes" />
+    </Chain>
+  </Bundle>
+</Wix>

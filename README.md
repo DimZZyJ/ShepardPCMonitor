@@ -317,7 +317,7 @@ powershell -ExecutionPolicy Bypass -File client/installer/build-installer.ps1
 powershell -ExecutionPolicy Bypass -File client/installer/build-installer.ps1 -Version 1.2.3
 ```
 
-Результат: `artifacts/installer/ShepardPCMonitor.Client-<версия>-win-x64.msi`. Установка per-user (без прав администратора) в `%LOCALAPPDATA%\Programs\ShepardPCMonitor`, создаются ярлыки в меню «Пуск» и на рабочем столе. Подробности: `client/installer/README.md`.
+Результат: `artifacts/installer/ShepardPCMonitor.Client-<версия>-win-x64-Setup.exe` — офлайн-установщик клиента и PawnIO 2.2.0. Драйвер ставится только при отсутствии (проверяются обе ветки HKLM Uninstall), для этого требуется UAC; уже установленный PawnIO не переустанавливается и не удаляется вместе с клиентом. Клиент устанавливается per-user в `%LOCALAPPDATA%\Programs\ShepardPCMonitor` с ярлыками. Дополнительно собирается `.msi` только клиента, без драйвера. Сборка проверяет закреплённый SHA-256 и подпись официального PawnIO. Подробности: `client/installer/README.md`.
 
 ### Интерфейс
 
@@ -340,6 +340,20 @@ powershell -ExecutionPolicy Bypass -File client/installer/build-installer.ps1 -V
 | `disk_write` | Диск запись | МБ/с | 100 | `LogicalDisk\Disk Write Bytes/sec` | том или все |
 | `net_down` | Сеть входящая | МБ/с | 50 | `Network Interface\Bytes Received/sec` | адаптер или все |
 | `net_up` | Сеть исходящая | МБ/с | 50 | `Network Interface\Bytes Sent/sec` | адаптер или все |
+| `temperature` | Любой температурный датчик | °C | 100 | LibreHardwareMonitor | любой найденный датчик |
+| `cpu_temp` | Температура CPU | °C | 100 | LibreHardwareMonitor | package, ядра и другие датчики CPU |
+| `gpu_temp` | Температура GPU | °C | 100 | LibreHardwareMonitor | ядро, hotspot, память (если доступны) |
+| `storage_temp` | Температура SSD/HDD | °C | 80 | LibreHardwareMonitor | накопитель / датчик NVMe |
+| `board_temp` | Температура платы | °C | 100 | LibreHardwareMonitor | материнская плата / Super I/O |
+| `ram_temp` | Температура памяти | °C | 100 | LibreHardwareMonitor | датчик памяти (если доступен) |
+| `cpu_clock` / `gpu_clock` | Частота CPU / GPU | МГц | 6000 / 3500 | LibreHardwareMonitor | конкретный датчик частоты |
+| `cpu_power` / `gpu_power` | Мощность CPU / GPU | Вт | 250 / 450 | LibreHardwareMonitor | package, ядра, плата и другие источники |
+| `fan` | Вентилятор | об/м | 3000 | LibreHardwareMonitor | конкретный вентилятор |
+| `voltage` | Напряжение | В | 12 | LibreHardwareMonitor | конкретная линия / датчик |
+| `disk_used` | Диск занят | % | 100 | `DriveInfo` (занято / полный объём) | том или все |
+| `disk_free` | Диск свободно | ГБ | 1000 | `DriveInfo.TotalFreeSpace` (1024³ байт) | том или все |
+| `ram_free` | ОЗУ свободно | МБ | 32768 | `GlobalMemoryStatusEx` | — |
+| `cpu_queue` | Очередь CPU | — | 32 | `System\Processor Queue Length` | — |
 | `processes` | Процессы | — | 500 | `Process.GetProcesses().Length` | — |
 | `uptime` | Время работы | ч | 168 | `Environment.TickCount64` | — |
 
@@ -347,6 +361,10 @@ powershell -ExecutionPolicy Bypass -File client/installer/build-installer.ps1 -V
 
 Нюансы:
 
+- **Аппаратные датчики** читаются встроенной библиотекой LibreHardwareMonitor 0.9.6; отдельная программа не нужна. В колонке «Оборудование» перечисляются реальные датчики с названием устройства (включая ядра CPU, GPU hotspot и дополнительные датчики накопителя, если оборудование их предоставляет). «Авто (максимум)» выбирает максимальное доступное значение в категории, а не сумму мощностей или среднюю частоту. Для точного источника выберите датчик явно. Универсальный показатель `temperature` позволяет выбрать любой температурный датчик.
+- **Для низкоуровневых датчиков (включая температуру Ryzen) требуется отдельно установленный драйвер PawnIO**: официальный сайт https://pawnio.eu (ссылка подтверждена репозиторием https://github.com/namazso/PawnIO). NuGet-пакет LibreHardwareMonitorLib 0.9.6 не устанавливает системный драйвер; общий `Setup.exe` клиента устанавливает PawnIO при отсутствии, отдельный MSI — нет. Без PawnIO запуск от администратора сам по себе не помогает. После установки полностью завершите клиент через меню трея и запустите заново; если установщик требует перезагрузку Windows, выполните её. Клиент показывает предупреждение об отсутствии PawnIO, но не устанавливает драйвер автоматически.
+- Для части температур, вентиляторов и напряжений требуется запуск клиента **от имени администратора**; поддержка зависит от платы, драйверов и ограничений безопасности Windows. Клиент не повышает права автоматически и не меняет настройки защиты. Недоступные датчики остаются `--`. Список оборудования определяется при запуске — после его изменения перезапустите клиент.
+- Снимок аппаратных датчиков обновляется не чаще раза в секунду, даже при интервале отправки 200 мс; опрос значений выполняется в фоне, не блокируя интерфейс. Настройки выбора датчика сохраняются по его идентификатору. Новые строки доступны через «Добавить», прежние настройки и лимит 10 показателей на дисплее сохраняются.
 - **GPU** считается как у диспетчера задач: экземпляры `pid_*_luid_*_engtype_*` группируются по
   адаптеру и типу движка, значения суммируются по процессам, берётся самый загруженный движок.
 - **Видеопамять** — занятая выделенная память; максимум шкалы для новой строки подбирается из
@@ -375,7 +393,7 @@ powershell -ExecutionPolicy Bypass -File client/installer/build-installer.ps1 -V
 }
 ```
 
-`Instance` — выбранный диск или сетевой адаптер; `""` значит «все устройства».
+`Instance` — выбранный диск, сетевой адаптер или идентификатор аппаратного датчика; `""` значит «все устройства» для дисков/сети и «максимум» для датчиков.
 
 ### Поведение в трее
 
@@ -443,7 +461,7 @@ src/ui.cpp                  — отрисовка
 
 client/ShepardPCMonitor.Client/
   MainWindow.xaml(.cs)      — окно, тёмная тема, трей, --minimized
-  Models/                   — MetricCatalog (10 показателей), AppSettings, DeviceOption
+  Models/                   — MetricCatalog (26 показателей), AppSettings, DeviceOption
   Services/                 — MetricsCollector, HardwareInventory, WebSocketClientService,
                               SettingsStore, StartupManager, TrayIconService
   ViewModels/               — MainViewModel, MetricItemViewModel, RelayCommand, ViewModelBase

@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 namespace ShepardPCMonitor.Client.Services;
 
 /// <summary>
-/// Собирает показатели Windows через PerformanceCounter и системные API.
+/// Собирает показатели Windows через PerformanceCounter, системные API и LibreHardwareMonitor.
 /// Возвращает null, если показатель недоступен на этом компьютере.
 /// </summary>
 public sealed class MetricsCollector : IDisposable
@@ -18,15 +18,17 @@ public sealed class MetricsCollector : IDisposable
     private readonly Dictionary<string, List<PerformanceCounter>> _networkCounters = new();
     private readonly Dictionary<string, PerformanceCounter> _gpuEngineCounters = new();
     private readonly Dictionary<string, PerformanceCounter> _gpuMemoryCounters = new();
+    private readonly HardwareSensorService _sensors = new();
     private bool _disposed;
+
+    public IReadOnlyList<Models.DeviceOption> SensorDevices(string key)
+    {
+        lock (_gate) return _disposed ? [] : _sensors.Devices(key);
+    }
 
     /// <param name="key">Ключ показателя из <see cref="Models.MetricCatalog"/>.</param>
     /// <param name="instance">
-    /// Экземпляр оборудования («C:», имя сетевого адаптера); пусто — суммировать все устройства.
-    /// </param>
-    /// <param name="key">Ключ показателя из <see cref="Models.MetricCatalog"/>.</param>
-    /// <param name="instance">
-    /// Экземпляр оборудования ("C:", имя сетевого адаптера); пусто — агрегировать по умолчанию.
+    /// Экземпляр оборудования (том, сетевой адаптер или ID датчика); пусто — агрегировать по умолчанию.
     /// </param>
     /// <param name="displayMode">Для поддерживаемых показателей: "percent" или "value".</param>
     public double? Read(string key, string? instance = null, string? displayMode = null)
@@ -50,8 +52,13 @@ public sealed class MetricsCollector : IDisposable
                     "disk_write" => Counter("LogicalDisk", "Disk Write Bytes/sec", DiskInstance(instance)) / BytesPerMb,
                     "net_down" => NetworkCounter("Bytes Received/sec", instance) / BytesPerMb,
                     "net_up" => NetworkCounter("Bytes Sent/sec", instance) / BytesPerMb,
+                    "disk_used" => DiskSpace(instance, percent: true),
+                    "disk_free" => DiskSpace(instance, percent: false),
+                    "ram_free" => RamFreeMb(),
+                    "cpu_queue" => Counter("System", "Processor Queue Length", ""),
                     "processes" => ProcessCount(),
                     "uptime" => Environment.TickCount64 / 3600000.0,
+                    _ when Models.MetricCatalog.ByKey(key)?.Devices == Models.DeviceSource.Sensor => _sensors.Read(key, instance),
                     _ => null,
                 };
             }
@@ -152,6 +159,35 @@ public sealed class MetricsCollector : IDisposable
         if (!GlobalMemoryStatusEx(ref status) || status.ullTotalPhys == 0) return null;
         var used = status.ullTotalPhys - status.ullAvailPhys;
         return used / BytesPerMb;
+    }
+
+    private static double? DiskSpace(string? instance, bool percent)
+    {
+        var total = 0.0;
+        var free = 0.0;
+        var selected = string.IsNullOrWhiteSpace(instance) ? null : instance.Trim().TrimEnd('\\');
+        foreach (var drive in System.IO.DriveInfo.GetDrives())
+        {
+            if (selected is not null && !string.Equals(drive.Name.TrimEnd('\\'), selected, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (drive.DriveType is not (System.IO.DriveType.Fixed or System.IO.DriveType.Removable)) continue;
+            try
+            {
+                if (!drive.IsReady) continue;
+                total += drive.TotalSize;
+                free += drive.TotalFreeSpace;
+            }
+            catch (System.IO.IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        if (total <= 0) return null;
+        return percent ? Math.Clamp((total - free) / total * 100, 0, 100) : free / (BytesPerMb * 1024);
+    }
+
+    private static double? RamFreeMb()
+    {
+        var status = new MemoryStatusEx { dwLength = (uint)Marshal.SizeOf<MemoryStatusEx>() };
+        return GlobalMemoryStatusEx(ref status) ? status.ullAvailPhys / BytesPerMb : null;
     }
 
     public static double? TotalPhysicalMemoryMb()
@@ -286,6 +322,7 @@ public sealed class MetricsCollector : IDisposable
             _gpuEngineCounters.Clear();
             foreach (var counter in _gpuMemoryCounters.Values) counter.Dispose();
             _gpuMemoryCounters.Clear();
+            _sensors.Dispose();
         }
     }
 }
