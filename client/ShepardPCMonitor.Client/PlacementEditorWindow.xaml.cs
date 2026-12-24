@@ -16,6 +16,7 @@ public partial class PlacementEditorWindow : Window
     private string? _selected;
     private Point _offset;
     private Border? _dragged;
+    private List<UiMetricPlacement>? _dragLayout;
     private int ScreenWidth => _vm.UiDisplayRotation is 90 or 270 ? 240 : 320;
     private int ScreenHeight => _vm.UiDisplayRotation is 90 or 270 ? 320 : 240;
     private int BodyTop => _vm.UiHeaderEnabled ? 35 : 0;
@@ -208,6 +209,12 @@ public partial class PlacementEditorWindow : Window
         card = Screen.Children.OfType<Border>().First(b => b.Tag == metric);
         var q = e.GetPosition(Screen);
         _offset = new Point(q.X - Canvas.GetLeft(card), q.Y - Canvas.GetTop(card));
+        _dragLayout = _grid.Enabled && Custom.IsChecked != true
+            ? _metrics.Select((m, i) => Rectangle(m, i)).ToList() : null;
+        if (_dragLayout is not null)
+            foreach (var p in _dragLayout)
+                Store(new UiMetricPlacement { Key = p.Key, X = p.X, Y = p.Y, W = p.W, H = p.H });
+        Panel.SetZIndex(card, 1);
         _dragged = card; card.CaptureMouse(); e.Handled = true;
     }
 
@@ -226,7 +233,17 @@ public partial class PlacementEditorWindow : Window
     private void EndDrag(object sender, MouseButtonEventArgs e)
     {
         if (_dragged is null) return;
-        _dragged.ReleaseMouseCapture(); _dragged = null; Draw();
+        if (_dragLayout is not null)
+        {
+            var metric = (MetricItemViewModel)_dragged.Tag;
+            var target = Rectangle(metric, _metrics.IndexOf(metric));
+            var origin = _dragLayout.First(p => p.Key == metric.Key);
+            var occupied = _dragLayout.FirstOrDefault(p => p.Key != metric.Key && p.X == target.X && p.Y == target.Y);
+            if (occupied is not null)
+                Store(new UiMetricPlacement { Key = occupied.Key, X = origin.X, Y = origin.Y, W = origin.W, H = origin.H });
+        }
+        _dragLayout = null;
+        _dragged.ReleaseMouseCapture(); _dragged = null; ShowFields(); Draw();
     }
 
     private void UpdateRectangle(object sender, RoutedEventArgs e)

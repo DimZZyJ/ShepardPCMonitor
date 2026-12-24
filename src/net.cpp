@@ -449,6 +449,13 @@ function storeRect(p){
   S.layout.items = S.layout.items.filter(q => q.key !== p.key);
   S.layout.items.push(p);
 }
+function finishGridDrag(before,key){
+  const i=metrics.findIndex(m=>m.key===key);
+  if(!before || i<0)return;
+  const target=rectFor(metrics[i],i), origin=before.find(p=>p.key===key);
+  const occupied=before.find(p=>p.key!==key && p.x===target.x && p.y===target.y);
+  if(origin && occupied)storeRect({...origin,key:occupied.key});
+}
 function selectMetric(){
   selected = $('metricPick').value;
   const i = metrics.findIndex(m => m.key === selected);
@@ -486,7 +493,10 @@ preview.onpointerdown = e => {
   for(let i=metrics.length-1;i>=0;i--){const p=rectFor(metrics[i],i);
     if(q.x>=p.x&&q.x<p.x+p.w&&q.y>=p.y&&q.y<p.y+p.h){
       selected=p.key;$('metricPick').value=selected;selectMetric();
-      drag={dx:q.x-p.x,dy:q.y-p.y};preview.setPointerCapture(e.pointerId);updatePreview();break;
+      if(drag)return;
+      const before=S.layout.grid.enabled&&!S.layout.custom?metrics.map(rectFor):null;
+      if(before)before.forEach(p=>storeRect({...p}));
+      drag={dx:q.x-p.x,dy:q.y-p.y,key:p.key,before};preview.setPointerCapture(e.pointerId);updatePreview();break;
     }
   }
 };
@@ -496,7 +506,16 @@ preview.onpointermove = e => {
   if(!S.layout.grid.enabled){S.layout.custom=true;$('custom').checked=true;}
   snapRect(p);storeRect(p);storeRect(rectFor(metrics[i],i));selectMetric();updatePreview();
 };
-preview.onpointerup = preview.onpointercancel = () => {if(drag){drag=null;sendLayout();}};
+preview.onpointerup = e => {
+  if(!drag)return;
+  finishGridDrag(drag.before,drag.key);drag=null;
+  preview.releasePointerCapture(e.pointerId);selectMetric();updatePreview();sendLayout();
+};
+preview.onpointercancel = () => {
+  if(!drag)return;
+  if(drag.before)drag.before.forEach(p=>storeRect({...p}));
+  drag=null;selectMetric();updatePreview();
+};
 
 const ws = new WebSocket('ws://' + location.hostname + ':81/');
 ws.onopen = () => { state.textContent = 'Подключено к ' + location.hostname; loadCfg(); };

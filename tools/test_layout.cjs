@@ -14,7 +14,7 @@ const context = {
       items: [{ key: 'cpu', x: 999, y: -4, w: 999, h: 999 }] } },
   metrics: [{ key: 'cpu' }],
 };
-context.screenSize = () => context.S.display.rotation === 90 ? [240, 320] : [320, 240];
+context.screenSize = () => [90, 270].includes(context.S.display.rotation) ? [240, 320] : [320, 240];
 vm.createContext(context);
 vm.runInContext(layout, context);
 const rect = () => {
@@ -96,6 +96,43 @@ for (const rotation of [0, 90]) {
       }
     }
   }
+}
+for (const rotation of [0, 90, 180, 270]) {
+  context.S.display.rotation = rotation;
+  context.S.header.enabled = true;
+  context.S.layout.custom = false;
+  Object.assign(context.S.layout.grid, { enabled: true, columns: 2, rows: 3, gap: 4, margin: 4 });
+  context.metrics = Array.from({ length: 4 }, (_, i) => ({ key: `swap${i}` }));
+  context.S.layout.items = [];
+  const before = context.metrics.map(context.rectFor);
+  const positions = () => context.metrics.map((m, i) => {
+    const p = context.rectFor(m, i);
+    return [p.x, p.y, p.w, p.h];
+  });
+  const original = positions();
+  before.forEach(p => context.storeRect({ ...p }));
+  // Passing over another occupied cell must not move its metric.
+  context.storeRect({ ...before[1], key: before[0].key });
+  assert.deepEqual(positions()[1], original[1]);
+  context.storeRect({ ...before[3], key: before[0].key });
+  context.finishGridDrag(before, before[0].key);
+  assert.deepEqual(positions(), [original[3], original[1], original[2], original[0]]);
+  const swapped = context.metrics.map(context.rectFor);
+  context.storeRect({ ...swapped[3], key: swapped[0].key });
+  context.finishGridDrag(swapped, swapped[0].key);
+  assert.deepEqual(positions(), original);
+  // Moving to an empty cell leaves all other metrics untouched.
+  const empty = { ...before[0], y: before[0].y + 2 * (before[0].h + 4) };
+  context.storeRect(empty);
+  context.finishGridDrag(before, before[0].key);
+  assert.deepEqual(positions().slice(1), original.slice(1));
+  assert.deepEqual(positions()[0], [empty.x, empty.y, empty.w, empty.h]);
+  // Returning to the origin, and non-grid drags, do not swap anything.
+  before.forEach(p => context.storeRect({ ...p }));
+  context.finishGridDrag(before, before[0].key);
+  assert.deepEqual(positions(), original);
+  context.finishGridDrag(null, before[0].key);
+  assert.deepEqual(positions(), original);
 }
 const cardSource = source.slice(source.indexOf('function graphUseful('), source.indexOf('function updatePreview('));
 vm.runInContext(cardSource, context);
