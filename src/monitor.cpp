@@ -192,9 +192,17 @@ void MonitorMode::drawBody(TFT_eSPI& tft, UI& ui) {
     r = {4 + (i % cols) * (cellW + 4), top + (i / cols) * rowH, cellW, rowH};
     if (S.gridEnabled) r = {margin + (i % gridCols) * (gridW + gap),
                            bodyTop + margin + (i / gridCols) * (gridH + gap), gridW, gridH};
-    for (int j = 0; S.customLayout && j < S.placementCount; ++j) {
+    for (int j = 0; (S.customLayout || S.gridEnabled) && j < S.placementCount; ++j) {
       const auto& p = S.placements[j];
-      if (p.key == metrics_[i].key) { r = {p.x, p.y, p.w, p.h}; break; }
+      if (p.key == metrics_[i].key) {
+        r = {p.x, p.y, p.w, p.h};
+        if (S.gridEnabled && !S.customLayout) {
+          const int col = constrain(static_cast<int>(floorf(float(p.x - margin) / (gridW + gap) + 0.5f)), 0, gridCols - 1);
+          const int row = constrain(static_cast<int>(floorf(float(p.y - bodyTop - margin) / (gridH + gap) + 0.5f)), 0, gridRows - 1);
+          r = {margin + col * (gridW + gap), bodyTop + margin + row * (gridH + gap), gridW, gridH};
+        }
+        break;
+      }
     }
     r.w = constrain(r.w, 64, SCREEN_W);
     r.h = constrain(r.h, S.customLayout || S.gridEnabled ? 20 : 16, SCREEN_H - bodyTop);

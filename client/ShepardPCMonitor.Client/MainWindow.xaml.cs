@@ -98,6 +98,38 @@ public partial class MainWindow : Window
         editor.ShowDialog();
     }
 
+    private void RestartAsAdministrator(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.IsAdministrator) return;
+        try
+        {
+            _viewModel.Save();
+            var executable = Environment.ProcessPath
+                ?? throw new InvalidOperationException("Не удалось определить путь клиента.");
+            if (string.Equals(System.IO.Path.GetFileNameWithoutExtension(executable), "dotnet", StringComparison.OrdinalIgnoreCase))
+                executable = System.IO.Path.ChangeExtension(typeof(App).Assembly.Location, ".exe");
+            var startInfo = new System.Diagnostics.ProcessStartInfo(executable)
+            {
+                UseShellExecute = true,
+                Verb = "runas",
+                WorkingDirectory = AppContext.BaseDirectory
+            };
+            using var process = System.Diagnostics.Process.Start(startInfo);
+            if (process is null)
+                throw new InvalidOperationException("Не удалось запустить клиент от администратора.");
+            ExitApp();
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            // Отмена запроса UAC оставляет текущий клиент открытым.
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Не удалось перезапустить клиент: " + ex.Message,
+                "Запуск от администратора", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private void ExitApp()
     {
         _exiting = true;

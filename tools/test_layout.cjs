@@ -43,6 +43,24 @@ let second = context.rectFor(context.metrics[1], 1);
 assert.deepEqual([second.x, second.y, second.w, second.h], [162, 39, 154, 63]);
 context.S.layout.grid.rows = 4;
 assert.equal(context.rectFor(context.metrics[0], 0).h, 46);
+const snapped = { key: 'metric0', x: 150, y: 100, w: 80, h: 25 };
+context.snapRect(snapped);
+assert.deepEqual(snapped, { key: 'metric0', x: 162, y: 89, w: 154, h: 46 });
+context.storeRect(snapped);
+assert.deepEqual(rect(), [162, 89, 154, 46]);
+assert.equal(context.S.layout.custom, false);
+context.S.layout.custom = true;
+const free = { key: 'metric0', x: 151, y: 103, w: 80, h: 25 };
+context.snapRect(free);
+assert.deepEqual(free, { key: 'metric0', x: 151, y: 103, w: 80, h: 25 });
+context.storeRect(free);
+assert.deepEqual(rect(), [151, 103, 80, 25]);
+context.S.layout.custom = false;
+context.S.layout.grid.enabled = false;
+context.snapRect(free);
+assert.deepEqual(free, { key: 'metric0', x: 151, y: 103, w: 80, h: 25 });
+context.S.layout.grid.enabled = true;
+context.S.layout.items = [];
 for (const rotation of [0, 90]) {
   for (const enabled of [true, false]) {
     for (const columns of [1, 2, 3, 4]) {
@@ -55,6 +73,12 @@ for (const rotation of [0, 90]) {
             context.metrics = Array.from({ length: 10 }, (_, i) => ({ key: `m${i}` }));
             const [W, H] = context.screenSize();
             const rectangles = context.metrics.map(context.rectFor);
+            const g = context.gridGeometry();
+            const start = { x: -1000, y: -1000, w: 64, h: 20 };
+            const end = { x: 1000, y: 1000, w: 64, h: 20 };
+            context.snapRect(start); context.snapRect(end);
+            assert.deepEqual([start.x, start.y, start.w, start.h], [margin, g.top + margin, g.w, g.h]);
+            assert.deepEqual([end.x, end.y], [margin + (g.columns - 1) * (g.w + gap), g.top + margin + (g.rows - 1) * (g.h + gap)]);
             for (const p of rectangles) {
               assert.ok(p.w >= 64 && p.h >= 20);
               assert.ok(p.x >= 0 && p.y >= (enabled ? 35 : 0));

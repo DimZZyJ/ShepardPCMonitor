@@ -82,7 +82,7 @@ public partial class PlacementEditorWindow : Window
         var height = Math.Max(20, (ScreenHeight - top - 2) / Math.Max(1, (_metrics.Count + cols - 1) / cols));
         if (!_vm.UiBigValue) height = Math.Min(30, height);
         var width = cols == 2 ? (ScreenWidth - 12) / 2 : ScreenWidth - 8;
-        var saved = Custom.IsChecked == true ? _items.FirstOrDefault(p => p.Key == metric.Key) : null;
+        var saved = Custom.IsChecked == true || _grid.Enabled ? _items.FirstOrDefault(p => p.Key == metric.Key) : null;
         var p = saved is null ? new UiMetricPlacement { Key = metric.Key, X = 4 + index % cols * (width + 4), Y = top + index / cols * height, W = width, H = height }
             : new UiMetricPlacement { Key = saved.Key, X = saved.X, Y = saved.Y, W = saved.W, H = saved.H };
         if (saved is null && _grid.Enabled)
@@ -92,8 +92,20 @@ public partial class PlacementEditorWindow : Window
             p.Y = BodyTop + _grid.Margin + index / g.Columns * (g.Height + _grid.Gap);
             p.W = g.Width; p.H = g.Height;
         }
+        Snap(p);
         Clamp(p);
         return p;
+    }
+
+    private void Snap(UiMetricPlacement p)
+    {
+        if (!_grid.Enabled || Custom.IsChecked == true) return;
+        var g = GridGeometry();
+        var column = Math.Clamp((int)Math.Floor((double)(p.X - _grid.Margin) / (g.Width + _grid.Gap) + 0.5), 0, g.Columns - 1);
+        var row = Math.Clamp((int)Math.Floor((double)(p.Y - BodyTop - _grid.Margin) / (g.Height + _grid.Gap) + 0.5), 0, g.Rows - 1);
+        p.X = _grid.Margin + column * (g.Width + _grid.Gap);
+        p.Y = BodyTop + _grid.Margin + row * (g.Height + _grid.Gap);
+        p.W = g.Width; p.H = g.Height;
     }
 
     private void Clamp(UiMetricPlacement p)
@@ -206,7 +218,8 @@ public partial class PlacementEditorWindow : Window
         var p = Rectangle(metric, _metrics.IndexOf(metric));
         var q = e.GetPosition(Screen);
         p.X = (int)Math.Round(q.X - _offset.X); p.Y = (int)Math.Round(q.Y - _offset.Y);
-        Clamp(p); Store(p); Custom.IsChecked = true;
+        if (!_grid.Enabled) Custom.IsChecked = true;
+        Snap(p); Clamp(p); Store(p);
         Canvas.SetLeft(_dragged, p.X); Canvas.SetTop(_dragged, p.Y); ShowFields();
     }
 

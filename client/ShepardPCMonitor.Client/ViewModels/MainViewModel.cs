@@ -109,17 +109,25 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         _socket.TextReceived += OnSocketText;
     }
 
+    public bool IsAdministrator
+    {
+        get
+        {
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            return new System.Security.Principal.WindowsPrincipal(identity)
+                .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+        }
+    }
+
     public string SensorAccessWarning
     {
         get
         {
             if (!LibreHardwareMonitor.PawnIo.PawnIo.IsInstalled)
                 return "Для температуры CPU и других низкоуровневых датчиков требуется драйвер PawnIO. Он не установлен. Установите его с официального сайта https://pawnio.eu, затем полностью перезапустите клиент. Запуск от администратора не заменяет установку драйвера.";
-            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
-            var principal = new System.Security.Principal.WindowsPrincipal(identity);
-            return principal.IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator)
+            return IsAdministrator
                 ? ""
-                : "PawnIO установлен. Если температура CPU недоступна, полностью закройте клиент через меню трея и запустите от имени администратора.";
+                : "PawnIO установлен. Если температура CPU недоступна, нажмите «Перезапустить от администратора» внизу окна.";
         }
     }
 

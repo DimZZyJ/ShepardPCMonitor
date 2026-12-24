@@ -313,7 +313,7 @@ canvas#prev{border:1px solid #2c374a;border-radius:6px;image-rendering:pixelated
       <label class="f">Зазор <input id="gridGap" type="number" min="0" max="16" value="4"></label>
       <label class="f">Отступ <input id="gridMargin" type="number" min="0" max="16" value="4"></label>
     </div>
-    <div class="hint">Настройте сетку и нажмите «Разместить автоматически». Ячейки заполняются по порядку; сетка адаптируется под размер экрана и число показателей.</div>
+    <div class="hint">Настройте сетку и нажмите «Разместить автоматически». При перетаскивании карточки примагничиваются к ячейкам. «Ручное размещение» отключает привязку.</div>
     <div class="row">
       <label class="checkbox"><input type="checkbox" id="custom">Ручное размещение</label>
       <button id="arrange" type="button">Разместить автоматически</button>
@@ -421,18 +421,26 @@ function gridGeometry(){
   return {columns,rows,w:Math.floor((W-2*g.margin-(columns-1)*g.gap)/columns),
     h:Math.floor((H-top-2*g.margin-(rows-1)*g.gap)/rows),top};
 }
+function snapRect(p){
+  if(!S.layout.grid.enabled || S.layout.custom)return;
+  const g=gridGeometry(),s=S.layout.grid;
+  const col=Math.max(0,Math.min(g.columns-1,Math.round((p.x-s.margin)/(g.w+s.gap))));
+  const row=Math.max(0,Math.min(g.rows-1,Math.round((p.y-g.top-s.margin)/(g.h+s.gap))));
+  p.x=s.margin+col*(g.w+s.gap);p.y=g.top+s.margin+row*(g.h+s.gap);p.w=g.w;p.h=g.h;
+}
 function rectFor(m, i){
   const [W,H] = screenSize(), top = S.header.enabled ? 38 : 2;
   const cols = S.layout.columns === 2 && metrics.length > 1 ? 2 : 1;
   const rh = Math.max(20, Math.min(S.layout.rowStyle === 'big' ? H : 30,
     Math.floor((H-top-2)/Math.max(1,Math.ceil(metrics.length/cols)))));
   const cw = cols === 2 ? Math.floor((W-12)/2) : W-8;
-  const saved = S.layout.custom && S.layout.items.find(p => p.key === m.key);
+  const saved = (S.layout.custom || S.layout.grid.enabled) && S.layout.items.find(p => p.key === m.key);
   const p = saved ? {...saved} : {key:m.key,x:4+(i%cols)*(cw+4),y:top+Math.floor(i/cols)*rh,w:cw,h:rh};
   if (!saved && S.layout.grid.enabled) {
     const g=gridGeometry(), s=S.layout.grid;
     p.x=s.margin+(i%g.columns)*(g.w+s.gap);p.y=g.top+s.margin+Math.floor(i/g.columns)*(g.h+s.gap);p.w=g.w;p.h=g.h;
   }
+  if(!S.layout.custom && S.layout.grid.enabled)snapRect(p);
   p.w = Math.max(64, Math.min(W,p.w)); p.h = Math.max(20,Math.min(H-(S.header.enabled?35:0),p.h));
   p.x = Math.max(0,Math.min(W-p.w,p.x)); p.y = Math.max(S.header.enabled?35:0,Math.min(H-p.h,p.y));
   return p;
@@ -485,7 +493,8 @@ preview.onpointerdown = e => {
 preview.onpointermove = e => {
   if(!drag)return;const i=metrics.findIndex(m=>m.key===selected);if(i<0)return;
   const q=pointer(e),p=rectFor(metrics[i],i);p.x=Math.round(q.x-drag.dx);p.y=Math.round(q.y-drag.dy);
-  S.layout.custom=true;$('custom').checked=true;storeRect(p);storeRect(rectFor(metrics[i],i));selectMetric();updatePreview();
+  if(!S.layout.grid.enabled){S.layout.custom=true;$('custom').checked=true;}
+  snapRect(p);storeRect(p);storeRect(rectFor(metrics[i],i));selectMetric();updatePreview();
 };
 preview.onpointerup = preview.onpointercancel = () => {if(drag){drag=null;sendLayout();}};
 

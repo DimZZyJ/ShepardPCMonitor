@@ -279,7 +279,21 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
+
+        <Button Grid.Row="2" Content="Перезапустить от администратора"
+                HorizontalAlignment="Right" Margin="4,12,4,0" Click="RestartAsAdministrator">
+            <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsAdministrator}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Button.Style>
+        </Button>
 
         <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="4,0,4,12">
             <TextBlock Text="Shepard Monitor" FontSize="20" FontWeight="SemiBold" Foreground="#4FD6FF"/>
