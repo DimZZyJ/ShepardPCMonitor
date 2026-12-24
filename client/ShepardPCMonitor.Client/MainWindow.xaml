@@ -307,20 +307,28 @@
                             <TextBox Text="{Binding IntervalMs, UpdateSourceTrigger=PropertyChanged}" Width="70" Margin="0,0,12,0"/>
                             <Button Content="Подключиться" Command="{Binding ConnectCommand}"/>
                             <Button Content="Отключиться" Command="{Binding DisconnectCommand}" Background="#394356"/>
+                            <Button Content="Добавить" Click="AddMetrics" Background="#1F7A4D"/>
                             <Button Content="Применить" Command="{Binding ApplyCommand}" Background="#1F7A4D"/>
                             <Button Content="Сбросить" Command="{Binding ResetCommand}" Background="#394356"/>
                         </WrapPanel>
                     </GroupBox>
 
-                    <DataGrid Grid.Row="1" ItemsSource="{Binding Metrics}" AutoGenerateColumns="False" MinHeight="150"
+                    <DataGrid Grid.Row="1" ItemsSource="{Binding AddedMetrics}" AutoGenerateColumns="False" MinHeight="150"
                               Background="#1A202B" Foreground="#E8EEF7" RowBackground="#1A202B"
                               AlternatingRowBackground="#1D2430" BorderBrush="#2C374A"
                               GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#2C374A"
                               CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column"
                               SelectionMode="Single" IsReadOnly="False" FontSize="13">
                         <DataGrid.Columns>
-                            <DataGridCheckBoxColumn Header="Показ" Width="55"
-                                Binding="{Binding IsEnabled, UpdateSourceTrigger=PropertyChanged}"/>
+                            <DataGridTemplateColumn Header="" Width="78">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Content="Убрать" Padding="4,2"
+                                                Command="{Binding DataContext.RemoveMetricCommand, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}}"
+                                                CommandParameter="{Binding}"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTextColumn Header="Ключ" Width="105" IsReadOnly="True"
                                 Binding="{Binding Key}"/>
                             <DataGridTextColumn Header="Название на экране" Width="*"
@@ -434,7 +442,7 @@
                     </DataGrid>
 
                     <TextBlock Grid.Row="2" Margin="4,10,4,0" Foreground="#71829A" TextWrapping="Wrap" FontSize="12"
-                               Text="Отметьте нужные показатели, задайте подпись, цвет, единицы и масштаб (Макс). В колонке «Оборудование» выберите конкретный диск или сетевой адаптер — по умолчанию суммируются все; подпись строки обновится автоматически, если вы меняли её вручную, переименуйте сами (например, «Диск C»). «GPU» и «Видеопамять» берутся из системных счётчиков Windows (для VRAM Макс подобран автоматически). Порядок строк задаётся стрелками. Кнопка «Применить» отправляет конфигурацию на плату и включает режим PC Monitor; текстовые сообщения вернут экран в обычный режим. Оформление дисплея — на вкладке «Настройки»."/>
+                               Text="Нажмите «Добавить» и выберите показатели (до 10). В таблице показаны только добавленные; «Убрать» удаляет показатель из раскладки, сохраняя его настройки. Задайте подпись, цвет, единицы и масштаб (Макс). В колонке «Оборудование» выберите конкретный диск или сетевой адаптер — по умолчанию суммируются все; подпись строки обновится автоматически, если вы меняли её вручную, переименуйте сами (например, «Диск C»). «GPU» и «Видеопамять» берутся из системных счётчиков Windows (для VRAM Макс подобран автоматически). Порядок строк задаётся стрелками. Кнопка «Применить» отправляет конфигурацию на плату и включает режим PC Monitor; текстовые сообщения вернут экран в обычный режим. Оформление дисплея — на вкладке «Настройки»."/>
                 </Grid>
             </TabItem>
 

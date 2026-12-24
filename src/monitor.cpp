@@ -187,15 +187,28 @@ void MonitorMode::drawBody(TFT_eSPI& tft, UI& ui) {
   }
 
   const MonitorLayout l = layoutFor(count_);
-  if (S.customLayout) {
+  if (S.customLayout || S.gridEnabled) {
     struct Rect { int x, y, w, h; } rects[MONITOR_MAX_METRICS];
+    const int margin = S.gridMargin;
+    const int gap = S.gridGap;
+    const int maxRows = max(1, (SCREEN_H - bodyTop - 2 * margin + gap) / (20 + gap));
+    const int maxCols = max(1, (SCREEN_W - 2 * margin + gap) / (64 + gap));
+    const int gridCols = constrain(max(S.gridColumns, (count_ + maxRows - 1) / maxRows), 1, maxCols);
+    const int neededRows = (count_ + gridCols - 1) / gridCols;
+    const int gridRows = constrain(max(S.gridRows, neededRows), 1, maxRows);
+    const int gridW = (SCREEN_W - 2 * margin - (gridCols - 1) * gap) / gridCols;
+    const int gridH = (SCREEN_H - bodyTop - 2 * margin - (gridRows - 1) * gap) / gridRows;
     bool overlap = false;
     bool dirty = redrawAll_;
     for (int i = 0; i < count_; ++i) {
       Rect& r = rects[i];
       r = {4 + (i % l.cols) * (l.cellW + l.cellGap),
            l.top + (i / l.cols) * l.rowHeight, l.cellW, l.rowHeight};
-      for (int j = 0; j < S.placementCount; ++j) {
+      if (S.gridEnabled) {
+        r = {margin + (i % gridCols) * (gridW + gap),
+             bodyTop + margin + (i / gridCols) * (gridH + gap), gridW, gridH};
+      }
+      for (int j = 0; S.customLayout && j < S.placementCount; ++j) {
         const auto& p = S.placements[j];
         if (p.key == metrics_[i].key) { r = {p.x, p.y, p.w, p.h}; break; }
       }

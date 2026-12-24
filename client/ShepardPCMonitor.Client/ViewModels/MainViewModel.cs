@@ -92,6 +92,15 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         MoveUpCommand = new RelayCommand(parameter => Move(parameter, -1));
         MoveDownCommand = new RelayCommand(parameter => Move(parameter, 1));
         ResetCommand = new RelayCommand(_ => ResetSettings());
+        RemoveMetricCommand = new RelayCommand(parameter =>
+        {
+            if (parameter is not MetricItemViewModel item) return;
+            item.IsEnabled = false;
+            item.ResetValue();
+            RefreshAddedMetrics();
+            Save();
+        });
+        RefreshAddedMetrics();
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(IntervalMs) };
         _timer.Tick += Timer_Tick;
@@ -101,6 +110,24 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
     }
 
     public ObservableCollection<MetricItemViewModel> Metrics { get; } = [];
+    public ObservableCollection<MetricItemViewModel> AddedMetrics { get; } = [];
+    public RelayCommand RemoveMetricCommand { get; }
+
+    private void RefreshAddedMetrics()
+    {
+        AddedMetrics.Clear();
+        foreach (var item in Metrics.Where(m => m.IsEnabled).Take(10)) AddedMetrics.Add(item);
+    }
+
+    public bool AddMetrics(IEnumerable<MetricItemViewModel> selected)
+    {
+        var items = selected.Where(m => Metrics.Contains(m) && !m.IsEnabled).Distinct().ToList();
+        if (Metrics.Count(m => m.IsEnabled) + items.Count > 10) return false;
+        foreach (var item in items) item.IsEnabled = true;
+        RefreshAddedMetrics();
+        Save();
+        return true;
+    }
 
     private static IReadOnlyList<DeviceOption> DevicesFor(
         string key, IReadOnlyList<DeviceOption> disks, IReadOnlyList<DeviceOption> adapters) =>
@@ -223,6 +250,7 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
     // Прошивка принимает только кратные 90; прочее считываем как 0.
     private static int NormalizeRotation(int degrees) => degrees is 90 or 180 or 270 ? degrees : 0;
 
+    public UiGrid PlacementGrid { get; set; } = new();
     public bool UiCustomLayout { get; set; }
     public List<UiMetricPlacement> UiPlacements { get; private set; } = [];
     public void SavePlacementEditor() => Save();
@@ -237,6 +265,7 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         UiDim = ui.Theme.Dim;
         UiAccent = ui.Theme.Accent;
         UiTrack = ui.Theme.Track;
+        PlacementGrid = ui.Layout.Grid ?? new UiGrid();
         UiCustomLayout = ui.Layout.Custom;
         UiPlacements = ui.Layout.Items ?? [];
         UiColumns = ui.Layout.Columns;
@@ -268,6 +297,7 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         {
             Columns = UiColumns,
             Custom = UiCustomLayout,
+            Grid = PlacementGrid,
             Items = UiPlacements,
             RowStyle = UiBigValue ? "big" : "bar",
         },
@@ -293,7 +323,9 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
             theme = new { bg = UiBg, panel = UiPanel, panel2 = UiPanel2, text = UiText,
                           dim = UiDim, accent = UiAccent, track = UiTrack },
             layout = new { columns = UiColumns, rowStyle = UiBigValue ? "big" : "bar",
-                custom = UiCustomLayout, items = UiPlacements.Select(p => new { key = p.Key, x = p.X, y = p.Y, w = p.W, h = p.H }) },
+                custom = UiCustomLayout,
+                grid = new { enabled = PlacementGrid.Enabled, columns = PlacementGrid.Columns, rows = PlacementGrid.Rows, gap = PlacementGrid.Gap, margin = PlacementGrid.Margin },
+                items = UiPlacements.Select(p => new { key = p.Key, x = p.X, y = p.Y, w = p.W, h = p.H }) },
             header = new { enabled = UiHeaderEnabled, title = UiHeaderTitle, showIp = UiShowIp,
                            showClients = UiShowClients, showTime = UiShowTime, timeZone = UiTimeZone, logo = UiLogo },
             display = new { fg = UiDisplayFg, scale = UiDisplayScale, rotation = NormalizeRotation(UiDisplayRotation) },
@@ -519,11 +551,6 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
                 max = x.Max,
                 enabled = true,
             }).ToArray();
-        if (metrics.Length == 0)
-        {
-            StatusText = "Включите хотя бы один показатель";
-            return null;
-        }
         var config = new { interval = Math.Clamp(IntervalMs, 200, 10000), metrics };
         return JsonSerializer.Serialize(new { mode = "monitor", config });
     }
@@ -595,10 +622,12 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
     private void Move(object? parameter, int delta)
     {
         if (parameter is not MetricItemViewModel item) return;
-        var index = Metrics.IndexOf(item);
+        var added = Metrics.Where(m => m.IsEnabled).ToList();
+        var index = added.IndexOf(item);
         var target = index + delta;
-        if (index < 0 || target < 0 || target >= Metrics.Count) return;
-        Metrics.Move(index, target);
+        if (index < 0 || target < 0 || target >= added.Count) return;
+        Metrics.Move(Metrics.IndexOf(item), Metrics.IndexOf(added[target]));
+        RefreshAddedMetrics();
         Save();
     }
 
@@ -637,6 +666,7 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         foreach (var item in Metrics.Where(x => x.SupportsDisplayMode))
             item.ApplyDisplayModeDefaults();
         ApplyUiSection(defaults.Ui);
+        RefreshAddedMetrics();
         if (IsConnected) _ = _socket.SendAsync("{\"mode\":\"ui\",\"reset\":true}");
         Save();
     }

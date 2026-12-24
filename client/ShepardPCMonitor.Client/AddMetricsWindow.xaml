@@ -1,0 +1,16 @@
+<Window x:Class="ShepardPCMonitor.Client.AddMetricsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Добавить показатели" Width="430" Height="490" MinWidth="360" MinHeight="350"
+        WindowStartupLocation="CenterOwner" Background="#181B20" Foreground="#EEEEEE">
+    <Grid Margin="16">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <TextBlock x:Name="Capacity" TextWrapping="Wrap" Margin="0,0,0,12"/>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="Choices"/></ScrollViewer>
+        <TextBlock x:Name="Message" Grid.Row="2" TextWrapping="Wrap" Foreground="#FFCC00" Margin="0,10"/>
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="Добавить выбранные" Click="AddSelected" Padding="12,7" Margin="0,0,10,0"/>
+            <Button Content="Отмена" IsCancel="True" Padding="12,7"/>
+        </StackPanel>
+    </Grid>
+</Window>

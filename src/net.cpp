@@ -307,6 +307,14 @@ canvas#prev{border:1px solid #2c374a;border-radius:6px;image-rendering:pixelated
   <div class="card">
     <b>Раскладка монитора</b>
     <div class="row">
+      <label class="checkbox"><input type="checkbox" id="gridEnabled">Сетка</label>
+      <label class="f">Колонки сетки <input id="gridColumns" type="number" min="1" max="4" value="2"></label>
+      <label class="f">Строки (0 — авто) <input id="gridRows" type="number" min="0" max="10" value="0"></label>
+      <label class="f">Зазор <input id="gridGap" type="number" min="0" max="16" value="4"></label>
+      <label class="f">Отступ <input id="gridMargin" type="number" min="0" max="16" value="4"></label>
+    </div>
+    <div class="hint">Настройте сетку и нажмите «Разместить автоматически». Ячейки заполняются по порядку; сетка адаптируется под размер экрана и число показателей.</div>
+    <div class="row">
       <label class="checkbox"><input type="checkbox" id="custom">Ручное размещение</label>
       <button id="arrange" type="button">Разместить автоматически</button>
       <button id="refreshMetrics" type="button">Обновить показатели</button>
@@ -395,7 +403,7 @@ const state = $('state');
 const S = {
   theme:{bg:'#000000',panel:'#102020',panel2:'#1a4040',text:'#ffffff',dim:'#828282',
          accent:'#00ffff',track:'#1a4040'},
-  layout:{columns:1,rowStyle:'bar',custom:false,items:[]},
+  layout:{columns:1,rowStyle:'bar',custom:false,items:[],grid:{enabled:false,columns:2,rows:0,gap:4,margin:4}},
   header:{enabled:true,title:'PC Monitor',showIp:true,showClients:true,showTime:false,timeZone:'UTC0',logo:-1},
   display:{fg:'#ffffff',scale:1,rotation:0},
   background:{enabled:false,slot:0}
@@ -404,6 +412,15 @@ let have = {bg:[false,false,false,false], icon:[false,false,false,false,false,fa
 const bgImgs = {}, icImgs = {};
 let spriteWait = null;
 let metrics = [], selected = '', drag = null;
+function gridGeometry(){
+  const [W,H]=screenSize(), g=S.layout.grid, top=S.header.enabled?35:0;
+  const maxRows=Math.max(1,Math.floor((H-top-2*g.margin+g.gap)/(20+g.gap)));
+  const maxCols=Math.max(1,Math.floor((W-2*g.margin+g.gap)/(64+g.gap)));
+  const columns=Math.max(1,Math.min(maxCols,Math.max(g.columns,Math.ceil(metrics.length/maxRows))));
+  const rows=Math.max(1,Math.min(maxRows,Math.max(g.rows,Math.ceil(metrics.length/columns))));
+  return {columns,rows,w:Math.floor((W-2*g.margin-(columns-1)*g.gap)/columns),
+    h:Math.floor((H-top-2*g.margin-(rows-1)*g.gap)/rows),top};
+}
 function rectFor(m, i){
   const [W,H] = screenSize(), top = S.header.enabled ? 38 : 2;
   const cols = S.layout.columns === 2 && metrics.length > 1 ? 2 : 1;
@@ -412,6 +429,10 @@ function rectFor(m, i){
   const cw = cols === 2 ? Math.floor((W-12)/2) : W-8;
   const saved = S.layout.custom && S.layout.items.find(p => p.key === m.key);
   const p = saved ? {...saved} : {key:m.key,x:4+(i%cols)*(cw+4),y:top+Math.floor(i/cols)*rh,w:cw,h:rh};
+  if (!saved && S.layout.grid.enabled) {
+    const g=gridGeometry(), s=S.layout.grid;
+    p.x=s.margin+(i%g.columns)*(g.w+s.gap);p.y=g.top+s.margin+Math.floor(i/g.columns)*(g.h+s.gap);p.w=g.w;p.h=g.h;
+  }
   p.w = Math.max(64, Math.min(W,p.w)); p.h = Math.max(20,Math.min(H-(S.header.enabled?35:0),p.h));
   p.x = Math.max(0,Math.min(W-p.w,p.x)); p.y = Math.max(S.header.enabled?35:0,Math.min(H-p.h,p.y));
   return p;
@@ -443,7 +464,7 @@ function sendLayout(){
 }
 $('refreshMetrics').onclick = loadMetrics;
 $('metricPick').onchange = () => {selectMetric(); updatePreview();};
-$('arrange').onclick = () => {S.layout.items=[];S.layout.custom=false;$('custom').checked=false;sendLayout();selectMetric();updatePreview();};
+$('arrange').onclick = () => {readForm();S.layout.items=[];S.layout.custom=false;$('custom').checked=false;sendLayout();selectMetric();updatePreview();};
 for (const k of ['x','y','w','h']) $('m'+k).onchange = () => {
   const i=metrics.findIndex(m=>m.key===selected); if(i<0)return;
   const p=rectFor(metrics[i],i), v=Number($('m'+k).value); if(!Number.isFinite(v))return;
@@ -518,6 +539,8 @@ function fillForm(){
   $('cPanel2').value = S.theme.panel2; $('cText').value = S.theme.text;
   $('cDim').value = S.theme.dim; $('cAccent').value = S.theme.accent;
   $('cTrack').value = S.theme.track;
+  $('gridEnabled').checked = S.layout.grid.enabled;
+  for(const k of ['columns','rows','gap','margin']) $('grid'+k[0].toUpperCase()+k.slice(1)).value=S.layout.grid[k];
   $('custom').checked = !!S.layout.custom;
   $('columns').value = String(S.layout.columns); $('rowStyle').value = S.layout.rowStyle;
   $('hEn').checked = S.header.enabled; $('hIp').checked = S.header.showIp;
@@ -539,6 +562,11 @@ function readForm(){
   S.theme.panel2 = $('cPanel2').value; S.theme.text = $('cText').value;
   S.theme.dim = $('cDim').value; S.theme.accent = $('cAccent').value;
   S.theme.track = $('cTrack').value;
+  S.layout.grid.enabled=$('gridEnabled').checked;
+  for(const [k,lo,hi] of [['columns',1,4],['rows',0,10],['gap',0,16],['margin',0,16]]){
+    const el=$('grid'+k[0].toUpperCase()+k.slice(1));
+    const v=Number(el.value);S.layout.grid[k]=Number.isFinite(v)?Math.max(lo,Math.min(hi,Math.round(v))):S.layout.grid[k];el.value=S.layout.grid[k];
+  }
   S.layout.custom = $('custom').checked;
   S.layout.columns = +$('columns').value; S.layout.rowStyle = $('rowStyle').value;
   S.header.enabled = $('hEn').checked; S.header.showIp = $('hIp').checked;
@@ -591,6 +619,11 @@ function updatePreview(){
     x.fillStyle = S.theme.dim; x.font = '10px monospace';
     x.fillText(parts.join('   '), 6, 28);
     top = 38;
+  }
+  if(S.layout.grid.enabled){
+    const g=gridGeometry(),s=S.layout.grid;x.strokeStyle='#607080';
+    for(let i=0;i<g.columns*g.rows;i++)x.strokeRect(s.margin+(i%g.columns)*(g.w+s.gap)+.5,
+      g.top+s.margin+Math.floor(i/g.columns)*(g.h+s.gap)+.5,g.w-1,g.h-1);
   }
   for (let i = 0; i < metrics.length; i++) {
     const m = metrics[i], p = rectFor(m,i), value = '--' + (m.unit || '');

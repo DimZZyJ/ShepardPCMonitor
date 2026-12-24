@@ -66,7 +66,17 @@ public sealed class UiLayout
     /// <summary>"bar" — строка с полосой, "big" — крупное число без полосы.</summary>
     public string RowStyle { get; set; } = "bar";
     public bool Custom { get; set; }
+    public UiGrid Grid { get; set; } = new();
     public List<UiMetricPlacement> Items { get; set; } = [];
+}
+
+public sealed class UiGrid
+{
+    public bool Enabled { get; set; }
+    public int Columns { get; set; } = 2;
+    public int Rows { get; set; }
+    public int Gap { get; set; } = 4;
+    public int Margin { get; set; } = 4;
 }
 
 public sealed class UiMetricPlacement

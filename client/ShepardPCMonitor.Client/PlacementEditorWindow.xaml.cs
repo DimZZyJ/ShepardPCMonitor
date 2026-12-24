@@ -12,6 +12,7 @@ public partial class PlacementEditorWindow : Window
     private readonly MainViewModel _vm;
     private readonly List<MetricItemViewModel> _metrics;
     private readonly List<UiMetricPlacement> _items;
+    private UiGrid _grid = new();
     private string? _selected;
     private Point _offset;
     private Border? _dragged;
@@ -25,10 +26,47 @@ public partial class PlacementEditorWindow : Window
         _vm = vm;
         _metrics = vm.Metrics.Where(m => m.IsEnabled).Take(10).ToList();
         _items = vm.UiPlacements.Select(p => new UiMetricPlacement { Key = p.Key, X = p.X, Y = p.Y, W = p.W, H = p.H }).ToList();
+        LoadGrid();
         Custom.IsChecked = vm.UiCustomLayout;
         Picker.ItemsSource = _metrics;
         if (_metrics.Count > 0) Picker.SelectedIndex = 0;
         Draw();
+    }
+
+    private void LoadGrid()
+    {
+        var g = _vm.PlacementGrid;
+        _grid = new UiGrid { Enabled = g.Enabled, Columns = g.Columns, Rows = g.Rows, Gap = g.Gap, Margin = g.Margin };
+        GridEnabled.IsChecked = g.Enabled;
+        GridColumns.Text = g.Columns.ToString(); GridRows.Text = g.Rows.ToString();
+        GridGap.Text = g.Gap.ToString(); GridMargin.Text = g.Margin.ToString();
+    }
+
+    private bool ReadGrid()
+    {
+        if (!int.TryParse(GridColumns.Text, out var columns) || columns is < 1 or > 4 ||
+            !int.TryParse(GridRows.Text, out var rows) || rows is < 0 or > 10 ||
+            !int.TryParse(GridGap.Text, out var gap) || gap is < 0 or > 16 ||
+            !int.TryParse(GridMargin.Text, out var margin) || margin is < 0 or > 16)
+        { Message.Text = "Сетка: колонки 1–4, строки 0–10, зазор и отступ 0–16."; return false; }
+        _grid = new UiGrid { Enabled = GridEnabled.IsChecked == true, Columns = columns, Rows = rows, Gap = gap, Margin = margin };
+        return true;
+    }
+
+    private (int Columns, int Rows, int Width, int Height) GridGeometry()
+    {
+        var maxRows = Math.Max(1, (ScreenHeight - BodyTop - 2 * _grid.Margin + _grid.Gap) / (20 + _grid.Gap));
+        var maxColumns = Math.Max(1, (ScreenWidth - 2 * _grid.Margin + _grid.Gap) / (64 + _grid.Gap));
+        var columns = Math.Clamp(Math.Max(_grid.Columns, (_metrics.Count + maxRows - 1) / maxRows), 1, maxColumns);
+        var rows = Math.Clamp(Math.Max(_grid.Rows, (_metrics.Count + columns - 1) / columns), 1, maxRows);
+        return (columns, rows, (ScreenWidth - 2 * _grid.Margin - (columns - 1) * _grid.Gap) / columns,
+            (ScreenHeight - BodyTop - 2 * _grid.Margin - (rows - 1) * _grid.Gap) / rows);
+    }
+
+    private void UpdateGrid(object sender, RoutedEventArgs e)
+    {
+        if (!ReadGrid()) return;
+        ShowFields(); Draw();
     }
 
     private static Brush Color(string color)
@@ -47,6 +85,13 @@ public partial class PlacementEditorWindow : Window
         var saved = Custom.IsChecked == true ? _items.FirstOrDefault(p => p.Key == metric.Key) : null;
         var p = saved is null ? new UiMetricPlacement { Key = metric.Key, X = 4 + index % cols * (width + 4), Y = top + index / cols * height, W = width, H = height }
             : new UiMetricPlacement { Key = saved.Key, X = saved.X, Y = saved.Y, W = saved.W, H = saved.H };
+        if (saved is null && _grid.Enabled)
+        {
+            var g = GridGeometry();
+            p.X = _grid.Margin + index % g.Columns * (g.Width + _grid.Gap);
+            p.Y = BodyTop + _grid.Margin + index / g.Columns * (g.Height + _grid.Gap);
+            p.W = g.Width; p.H = g.Height;
+        }
         Clamp(p);
         return p;
     }
@@ -76,6 +121,18 @@ public partial class PlacementEditorWindow : Window
             var header = new Border { Width = ScreenWidth, Height = 35, Background = Color(_vm.UiPanel),
                 Child = new TextBlock { Text = _vm.UiHeaderTitle, Foreground = Color(_vm.UiAccent), FontSize = 14, Margin = new Thickness(4) } };
             Screen.Children.Add(header);
+        }
+        if (_grid.Enabled)
+        {
+            var g = GridGeometry();
+            for (var i = 0; i < g.Columns * g.Rows; i++)
+            {
+                var cell = new Border { Width = g.Width, Height = g.Height, BorderBrush = Brushes.SlateGray,
+                    BorderThickness = new Thickness(0.5), IsHitTestVisible = false };
+                Canvas.SetLeft(cell, _grid.Margin + i % g.Columns * (g.Width + _grid.Gap));
+                Canvas.SetTop(cell, BodyTop + _grid.Margin + i / g.Columns * (g.Height + _grid.Gap));
+                Screen.Children.Add(cell);
+            }
         }
         for (var i = 0; i < _metrics.Count; i++)
         {
@@ -157,19 +214,26 @@ public partial class PlacementEditorWindow : Window
     }
 
     private void CustomChanged(object sender, RoutedEventArgs e) { ShowFields(); Draw(); }
-    private void AutoArrange(object sender, RoutedEventArgs e) { Custom.IsChecked = false; _items.Clear(); ShowFields(); Draw(); }
+    private void AutoArrange(object sender, RoutedEventArgs e)
+    {
+        if (!ReadGrid()) return;
+        Custom.IsChecked = false; _items.Clear(); ShowFields(); Draw();
+    }
     private async void Reload(object sender, RoutedEventArgs e)
     {
         if (!_vm.IsConnected) { Message.Text = "Сначала подключитесь к плате."; return; }
         await _vm.ReloadUiAsync();
         _items.Clear();
         _items.AddRange(_vm.UiPlacements.Select(p => new UiMetricPlacement { Key = p.Key, X = p.X, Y = p.Y, W = p.W, H = p.H }));
+        LoadGrid();
         Custom.IsChecked = _vm.UiCustomLayout; ShowFields(); Draw();
         Message.Text = _vm.StatusText;
     }
 
     private void Apply(object sender, RoutedEventArgs e)
     {
+        if (!ReadGrid()) return;
+        _vm.PlacementGrid = _grid;
         _vm.UiCustomLayout = Custom.IsChecked == true;
         _vm.UiPlacements.Clear();
         _vm.UiPlacements.AddRange(_items.Take(10));

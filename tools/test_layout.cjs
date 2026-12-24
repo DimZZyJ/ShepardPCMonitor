@@ -6,10 +6,11 @@ const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../src/net.cpp'), 'utf8');
 const page = source.slice(source.indexOf('const char UI_PAGE'));
 new vm.Script(page.match(/<script>([\s\S]*?)<\/script>/)[1]);
-const layout = source.slice(source.indexOf('function rectFor('), source.indexOf('function selectMetric('));
+const layout = source.slice(source.indexOf('function gridGeometry('), source.indexOf('function selectMetric('));
 const context = {
   S: { display: { rotation: 0 }, header: { enabled: true },
     layout: { columns: 1, rowStyle: 'bar', custom: true,
+      grid: { enabled: false, columns: 2, rows: 0, gap: 4, margin: 4 },
       items: [{ key: 'cpu', x: 999, y: -4, w: 999, h: 999 }] } },
   metrics: [{ key: 'cpu' }],
 };
@@ -32,4 +33,44 @@ context.S.layout.custom = true;
 context.storeRect({ key: 'cpu', x: 8, y: 10, w: 100, h: 40 });
 assert.equal(context.S.layout.items.length, 1);
 assert.deepEqual(rect(), [8, 10, 100, 40]);
-console.log('UI JavaScript syntax and layout geometry: OK');
+context.S.layout.custom = false;
+context.S.layout.grid.enabled = true;
+context.S.header.enabled = true;
+context.S.display.rotation = 0;
+context.metrics = Array.from({ length: 6 }, (_, i) => ({ key: `metric${i}` }));
+assert.deepEqual(rect(), [4, 39, 154, 63]);
+let second = context.rectFor(context.metrics[1], 1);
+assert.deepEqual([second.x, second.y, second.w, second.h], [162, 39, 154, 63]);
+context.S.layout.grid.rows = 4;
+assert.equal(context.rectFor(context.metrics[0], 0).h, 46);
+for (const rotation of [0, 90]) {
+  for (const enabled of [true, false]) {
+    for (const columns of [1, 2, 3, 4]) {
+      for (const rows of [0, 1, 10]) {
+        for (const gap of [0, 4, 16]) {
+          for (const margin of [0, 4, 16]) {
+            context.S.display.rotation = rotation;
+            context.S.header.enabled = enabled;
+            Object.assign(context.S.layout.grid, { columns, rows, gap, margin });
+            context.metrics = Array.from({ length: 10 }, (_, i) => ({ key: `m${i}` }));
+            const [W, H] = context.screenSize();
+            const rectangles = context.metrics.map(context.rectFor);
+            for (const p of rectangles) {
+              assert.ok(p.w >= 64 && p.h >= 20);
+              assert.ok(p.x >= 0 && p.y >= (enabled ? 35 : 0));
+              assert.ok(p.x + p.w <= W && p.y + p.h <= H);
+            }
+            for (let i = 0; i < rectangles.length; i++) {
+              for (let j = 0; j < i; j++) {
+                const a = rectangles[i], b = rectangles[j];
+                assert.ok(a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h,
+                  `Grid overlap: ${JSON.stringify({ rotation, enabled, columns, rows, gap, margin, a, b })}`);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+console.log('UI JavaScript syntax, layout geometry and 432 grid configurations: OK');

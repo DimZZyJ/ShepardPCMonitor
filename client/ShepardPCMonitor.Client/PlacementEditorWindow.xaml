@@ -8,6 +8,15 @@
         <StackPanel>
             <TextBlock Text="Перетаскивайте карточки на экране или задавайте координаты и размеры в пикселях." TextWrapping="Wrap"/>
             <TextBlock Text="Показаны первые 10 включённых показателей. Перекрытия допустимы: последняя карточка сверху." Margin="0,5,0,10" TextWrapping="Wrap"/>
+            <WrapPanel Margin="0,0,0,6">
+                <CheckBox x:Name="GridEnabled" Content="Сетка" Foreground="White" Margin="0,5,12,0"/>
+                <TextBlock Text="Колонки" VerticalAlignment="Center"/><TextBox x:Name="GridColumns" Width="35" Margin="5,0,12,0"/>
+                <TextBlock Text="Строки (0 — авто)" VerticalAlignment="Center"/><TextBox x:Name="GridRows" Width="35" Margin="5,0,12,0"/>
+                <TextBlock Text="Зазор" VerticalAlignment="Center"/><TextBox x:Name="GridGap" Width="35" Margin="5,0,12,0"/>
+                <TextBlock Text="Отступ" VerticalAlignment="Center"/><TextBox x:Name="GridMargin" Width="35" Margin="5,0,12,0"/>
+                <Button Content="Обновить сетку" Click="UpdateGrid" Padding="8,4"/>
+            </WrapPanel>
+            <TextBlock Text="Сетка адаптируется под размер экрана и число показателей. Авторазмещение заполняет ячейки по порядку." TextWrapping="Wrap" Margin="0,0,0,6"/>
             <WrapPanel>
                 <CheckBox x:Name="Custom" Content="Ручное размещение" Foreground="White" Margin="0,5,18,8" Click="CustomChanged"/>
                 <Button Content="Автоматическая раскладка" Click="AutoArrange" Padding="10,4" Margin="0,0,8,8"/>

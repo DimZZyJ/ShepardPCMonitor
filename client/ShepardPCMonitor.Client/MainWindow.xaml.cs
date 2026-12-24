@@ -87,6 +87,11 @@ public partial class MainWindow : Window
         Topmost = false;
     }
 
+    private void AddMetrics(object sender, RoutedEventArgs e)
+    {
+        new AddMetricsWindow(_viewModel) { Owner = this }.ShowDialog();
+    }
+
     private void OpenPlacementEditor(object sender, RoutedEventArgs e)
     {
         var editor = new PlacementEditorWindow(_viewModel) { Owner = this };

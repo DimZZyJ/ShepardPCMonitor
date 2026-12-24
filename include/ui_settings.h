@@ -27,6 +27,8 @@ struct UiSettings {
 
   // Layout режима Monitor.
   bool customLayout;
+  bool gridEnabled;
+  int gridColumns, gridRows, gridGap, gridMargin;
   int placementCount;
   UiMetricPlacement placements[10];
   int columns;   // 1 | 2 колонки

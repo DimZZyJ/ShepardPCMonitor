@@ -54,6 +54,11 @@ void UiSettings::resetDefaults() {
 
   columns = 1;
   customLayout = false;
+  gridEnabled = false;
+  gridColumns = 2;
+  gridRows = 0;
+  gridGap = 4;
+  gridMargin = 4;
   placementCount = 0;
   for (auto& item : placements) item = UiMetricPlacement();
   bigValue = false;
@@ -97,6 +102,14 @@ bool UiSettings::applyFromJson(const String& scope) {
   if (found) {
     columns = readInt(layout, "columns", columns, 1, 2);
     customLayout = readBool(layout, "custom", customLayout);
+    const String grid = jsonObject(layout, "grid", found);
+    if (found) {
+      gridEnabled = readBool(grid, "enabled", gridEnabled);
+      gridColumns = readInt(grid, "columns", gridColumns, 1, 4);
+      gridRows = readInt(grid, "rows", gridRows, 0, 10);
+      gridGap = readInt(grid, "gap", gridGap, 0, 16);
+      gridMargin = readInt(grid, "margin", gridMargin, 0, 16);
+    }
     const String items = jsonArray(layout, "items", found);
     if (found) {
       placementCount = 0;
@@ -180,7 +193,9 @@ String UiSettings::toJson() const {
     out += "{\"key\":\"" + jsonEscape(p.key) + "\",\"x\":" + String(p.x) +
            ",\"y\":" + String(p.y) + ",\"w\":" + String(p.w) + ",\"h\":" + String(p.h) + "}";
   }
-  out += "]},";
+  out += "],\"grid\":{\"enabled\":" + String(gridEnabled ? "true" : "false") +
+         ",\"columns\":" + String(gridColumns) + ",\"rows\":" + String(gridRows) +
+         ",\"gap\":" + String(gridGap) + ",\"margin\":" + String(gridMargin) + "}},";
   out += "\"header\":{\"enabled\":" + String(headerEnabled ? "true" : "false") +
          ",\"title\":\"" + jsonEscape(headerTitle) +
          "\",\"showIp\":" + String(showIp ? "true" : "false") +
