@@ -73,4 +73,33 @@ for (const rotation of [0, 90]) {
     }
   }
 }
-console.log('UI JavaScript syntax, layout geometry and 432 grid configurations: OK');
+const cardSource = source.slice(source.indexOf('function graphUseful('), source.indexOf('function updatePreview('));
+vm.runInContext(cardSource, context);
+assert.equal(context.graphUseful('cpu'), true);
+assert.equal(context.graphUseful('net_down'), true);
+assert.equal(context.graphUseful('uptime'), false);
+assert.equal(context.graphUseful('processes'), false);
+assert.equal(context.cardLayout(154, 63, false, 5, true).graphH, 18);
+assert.equal(context.cardLayout(154, 46, false, 5, true).graphH, 0);
+assert.equal(context.cardLayout(154, 46, false, 5, true).stacked, true);
+assert.equal(context.cardLayout(64, 100, true, 8, true).scale, 1);
+assert.equal(context.cardLayout(154, 100, true, 5, true).scale, 2);
+for (let w = 64; w <= 320; w++) {
+  for (let h = 20; h <= 320; h++) {
+    for (const big of [false, true]) {
+      for (const useful of [false, true]) {
+        const c = context.cardLayout(w, h, big, 7, useful);
+        assert.ok(c.valueY >= (c.stacked ? 17 : 0));
+        assert.ok(c.valueY + 16 * c.scale <= h);
+        if (c.graphH) {
+          assert.ok(useful && c.graphH >= 18);
+          assert.ok(c.valueY + 16 * c.scale + 4 <= c.graphY);
+          assert.ok(c.graphY + c.graphH <= h - 2);
+          assert.equal(c.barH, 0);
+        }
+        if (c.barH) assert.ok(c.valueY + 16 * c.scale <= h - 3);
+      }
+    }
+  }
+}
+console.log('UI JavaScript syntax, 432 grid configurations and adaptive card geometry: OK');

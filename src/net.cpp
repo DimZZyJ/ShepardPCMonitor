@@ -594,6 +594,18 @@ function screenSize(){
   return (S.display.rotation === 90 || S.display.rotation === 270) ? [240, 320] : [320, 240];
 }
 
+function graphUseful(key){
+  return ['cpu','gpu','ram','vram','disk_read','disk_write','net_down','net_up'].includes(key);
+}
+function cardLayout(w,h,big,glyphs,useful){
+  const stacked=h>=38, scale=big&&h>=54&&glyphs*16<=w-4?2:1;
+  const valueH=16*scale, textBottom=stacked?20+valueH:17, spare=h-textBottom-7;
+  const graphH=useful&&stacked&&w>=64&&spare>=18?Math.max(18,Math.floor(spare/2)):0;
+  const graphY=graphH?h-3-graphH:0, barH=!big&&!graphH&&h>=22?2:0;
+  const valueBottom=graphH?graphY-4:h-2-(barH?5:0);
+  return {stacked,scale,graphH,graphY,barH,valueY:stacked?19+Math.trunc((valueBottom-19-valueH)/2):1};
+}
+
 function updatePreview(){
   const c = $('prev'), x = c.getContext('2d');
   const [W, H] = screenSize();
@@ -631,13 +643,18 @@ function updatePreview(){
     x.fillStyle = S.theme.bg; x.fillRect(p.x,p.y,p.w,p.h);
     if (S.background.enabled && bg && bg.width === W && bg.height === H)
       x.drawImage(bg,p.x,p.y,p.w,p.h,p.x,p.y,p.w,p.h);
-    const stacked = S.layout.rowStyle === 'big' && p.h >= 44;
+    const a=cardLayout(p.w,p.h,S.layout.rowStyle==='big',value.length,graphUseful(m.key));
+    const shown=value.length*8*a.scale<=p.w-4?value:value.slice(0,Math.max(0,Math.floor((p.w-4)/(8*a.scale))-1))+'…';
     x.fillStyle = m.color || S.theme.text; x.font = '16px monospace';
-    const vw = value.length * (stacked ? 16 : 8), room = stacked ? p.w-4 : p.w-vw-8;
+    const vw = shown.length*8*a.scale, room=a.stacked?p.w-4:p.w-vw-8;
     if(room>=8)x.fillText(m.label.slice(0,Math.floor(room/8)),p.x+2,p.y+14);
-    x.font = (stacked ? '32' : '16') + 'px monospace'; x.textAlign='right';
-    x.fillText(value,p.x+p.w-2,stacked?p.y+p.h-2:p.y+14);x.textAlign='left';
-    if(S.layout.rowStyle !== 'big'){x.fillStyle=S.theme.track;x.fillRect(p.x+2,p.y+p.h-3,p.w-4,2);}
+    x.font=(16*a.scale)+'px monospace';x.textAlign='right';
+    x.fillText(shown,p.x+p.w-2,p.y+a.valueY+13*a.scale);x.textAlign='left';
+    if(a.graphH){
+      x.strokeStyle=S.theme.track;x.strokeRect(p.x+2.5,p.y+a.graphY+.5,p.w-5,a.graphH-1);
+      x.font='10px monospace';x.fillStyle=S.theme.dim;x.fillText('История · 48 замеров',p.x+4,p.y+a.graphY+12);
+    }
+    if(a.barH){x.fillStyle=S.theme.track;x.fillRect(p.x+2,p.y+p.h-3,p.w-4,a.barH);}
     x.restore();
     x.strokeStyle = m.key === selected ? '#ffcc00' : '#606060';
     x.strokeRect(p.x+.5,p.y+.5,p.w-1,p.h-1);

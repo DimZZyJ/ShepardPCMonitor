@@ -6,6 +6,7 @@
 
 #include "config.h"
 #include "json_lite.h"
+#include "monitor_card.h"
 #include "ui.h"
 
 // Ограничение связано с высотой экрана: 10 строк по ~19 px укладываются в 240 px.
@@ -21,6 +22,12 @@ struct MonitorMetric {
   bool enabled = false;
   float value = 0.0f;
   bool hasValue = false;
+  static const int HISTORY_SIZE = 48;
+  float history[HISTORY_SIZE] = {};
+  uint8_t historyHead = 0;
+  uint8_t historyCount = 0;
+  uint32_t historyRevision = 0;
+  uint32_t drawnHistoryRevision = 0;
 
   // Кэш того, что реально нарисовано в строке: нужен, чтобы при обновлении
   // значений перерисовывать только изменившиеся ячейки, а не весь экран.

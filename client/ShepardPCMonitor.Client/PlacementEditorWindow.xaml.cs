@@ -138,16 +138,30 @@ public partial class PlacementEditorWindow : Window
         {
             var metric = _metrics[i];
             var p = Rectangle(metric, i);
-            var stacked = _vm.UiBigValue && p.H >= 44;
+            var stacked = p.H >= 38;
+            var scale = _vm.UiBigValue && p.H >= 54 && (2 + metric.Unit.Length) * 16 <= p.W - 4 ? 2 : 1;
+            var valueHeight = 16 * scale;
+            var spare = p.H - (stacked ? 20 + valueHeight : 17) - 7;
+            var useful = metric.Key is "cpu" or "gpu" or "ram" or "vram" or "disk_read" or "disk_write" or "net_down" or "net_up";
+            var graphHeight = useful && stacked && spare >= 18 ? Math.Max(18, spare / 2) : 0;
+            var graphY = graphHeight > 0 ? p.H - 3 - graphHeight : 0;
+            var barHeight = !_vm.UiBigValue && graphHeight == 0 && p.H >= 22 ? 2 : 0;
+            var valueBottom = graphHeight > 0 ? graphY - 4 : p.H - 2 - (barHeight > 0 ? 5 : 0);
+            var valueY = stacked ? 19 + (valueBottom - 19 - valueHeight) / 2 : 1;
             var content = new Grid { ClipToBounds = true, Margin = new Thickness(2, 0, 2, 1) };
             var value = new TextBlock { Text = "--" + metric.Unit, Foreground = Color(metric.ColorHex), FontFamily = new FontFamily("Consolas"),
-                FontSize = stacked ? 28 : 14, HorizontalAlignment = HorizontalAlignment.Right,
-                VerticalAlignment = stacked ? VerticalAlignment.Bottom : VerticalAlignment.Top };
+                FontSize = scale == 2 ? 28 : 14, HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, valueY, 0, 0),
+                MaxWidth = Math.Max(0, p.W - 6), TextTrimming = TextTrimming.CharacterEllipsis };
             var label = new TextBlock { Text = metric.Label, Foreground = Color(metric.ColorHex), FontSize = 14,
                 TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(0, 0, stacked ? 0 : Math.Min(p.W - 4, value.Text.Length * 8 + 4), 0) };
             content.Children.Add(label); content.Children.Add(value);
-            if (!_vm.UiBigValue) content.Children.Add(new Border { Height = 2, Background = Color(_vm.UiTrack), VerticalAlignment = VerticalAlignment.Bottom });
+            if (graphHeight > 0) content.Children.Add(new Border { Height = graphHeight, BorderBrush = Color(_vm.UiTrack),
+                BorderThickness = new Thickness(0.5), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, graphY, 0, 0),
+                Child = new TextBlock { Text = "История · 48 замеров", FontSize = 10, Foreground = Brushes.SlateGray,
+                    TextTrimming = TextTrimming.CharacterEllipsis } });
+            if (barHeight > 0) content.Children.Add(new Border { Height = barHeight, Background = Color(_vm.UiTrack), VerticalAlignment = VerticalAlignment.Bottom });
             var card = new Border { Width = p.W, Height = p.H, Background = Color(_vm.UiBg),
                 BorderBrush = metric.Key == _selected ? Brushes.Gold : Brushes.DimGray,
                 BorderThickness = new Thickness(1), Child = content, Tag = metric, Cursor = Cursors.SizeAll };
