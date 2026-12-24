@@ -331,7 +331,8 @@ class App {
 
   void drawDisplayHeader() {
     const UiSettings& S = ui_settings();
-    if (!S.headerEnabled) return;
+    const int height = S.displayHeaderHeight();
+    if (!height) return;
     const String timeText = currentTimeText();
     String line1 = S.showIp ? "IP: " + net_.ipAddress() : String("");
     if (timeText.length()) {
@@ -342,9 +343,9 @@ class App {
     if (line1 == headerLine1_ && line2 == headerLine2_) return;
     headerLine1_ = line1;
     headerLine2_ = line2;
-    tft_.fillRect(0, 0, SCREEN_W, MAIN_HEADER_H, S.colPanel);
-    ui_.text(4, 2, line1, S.colText);
-    ui_.text(4, 18, line2, S.colDim);
+    tft_.fillRect(0, 0, SCREEN_W, height, S.colPanel);
+    if (line1.length()) ui_.text(4, 2, line1, S.colText);
+    if (line2.length()) ui_.text(4, line1.length() ? 18 : 2, line2, S.colDim);
   }
 
   void switchToDisplay() {
@@ -363,7 +364,8 @@ class App {
 
   void drawMonitorHeader() {
     const UiSettings& S = ui_settings();
-    if (!S.headerEnabled) return;
+    const int height = S.monitorHeaderHeight();
+    if (!height) return;
 
     String info;
     if (S.showIp) info += "IP: " + net_.ipAddress();
@@ -373,27 +375,28 @@ class App {
     }
     const String timeText = currentTimeText();
     const bool hasLogo = S.headerLogo >= 0 && sprites.hasIcon(S.headerLogo);
-    const String line1 = S.headerTitle;
+    const String line1 = S.showTitle ? S.headerTitle : String("");
     const String line2 = info;
-    const String cacheKey = line2 + "|" + timeText;
+    const String cacheKey = line2 + "|" + timeText + "|" + String(S.headerLogo);
     if (line1 == headerLine1_ && cacheKey == headerLine2_) return;
     headerLine1_ = line1;
     headerLine2_ = cacheKey;
 
-    tft_.fillRect(0, 0, SCREEN_W, MAIN_HEADER_H, S.colPanel);
+    tft_.fillRect(0, 0, SCREEN_W, height, S.colPanel);
     if (hasLogo) {
       // cx=18: иконка 32 px целиком помещается в шапке слева (x=2..34).
-      sprites.drawIconCentered(tft_, 18, MAIN_HEADER_H / 2, S.headerLogo);
+      sprites.drawIconCentered(tft_, 18, height / 2, S.headerLogo);
     }
     const int tx = hasLogo ? 32 : 4;
     const int rightReserve = timeText.length() ? (fontTextWidth(timeText) + 8) : 0;
     const int maxGlyphs1 = (SCREEN_W - tx - 4) / FONT_CHAR_W;
     const int maxGlyphs2 = (SCREEN_W - tx - 4 - rightReserve) / FONT_CHAR_W;
-    ui_.text(tx, 2, fontEllipsize(line1, maxGlyphs1), S.colAccent);
-    ui_.text(tx, 18, fontEllipsize(line2, maxGlyphs2 > 0 ? maxGlyphs2 : 1), S.colDim);
+    const int infoY = line1.length() ? 18 : 2;
+    if (line1.length()) ui_.text(tx, 2, fontEllipsize(line1, maxGlyphs1), S.colAccent);
+    ui_.text(tx, infoY, fontEllipsize(line2, maxGlyphs2 > 0 ? maxGlyphs2 : 1), S.colDim);
     if (timeText.length()) {
       const int tw = fontTextWidth(timeText);
-      ui_.text(SCREEN_W - 4 - tw, 18, timeText, S.colText);
+      ui_.text(SCREEN_W - 4 - tw, infoY, timeText, S.colText);
     }
   }
 
@@ -419,7 +422,7 @@ class App {
 
   void drawBody() {
     const UiSettings& S = ui_settings();
-    const int bodyTop = S.headerEnabled ? MAIN_HEADER_H : 0;
+    const int bodyTop = S.displayHeaderHeight();
     if (S.bgEnabled && sprites.bgUsable(S.bgSlot)) {
       sprites.drawBgRegion(tft_, 0, bodyTop, SCREEN_W, SCREEN_H - bodyTop, S.bgSlot);
     } else {

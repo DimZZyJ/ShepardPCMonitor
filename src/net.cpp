@@ -358,6 +358,7 @@ canvas#prev{border:1px solid #2c374a;border-radius:6px;image-rendering:pixelated
     <b>Шапка</b>
     <div class="row">
       <label class="checkbox"><input type="checkbox" id="hEn">Показывать</label>
+      <label class="checkbox"><input type="checkbox" id="hShowTitle">Показывать заголовок</label>
       <label class="checkbox"><input type="checkbox" id="hIp">IP</label>
       <label class="checkbox"><input type="checkbox" id="hCl">Клиенты WS</label>
       <label class="checkbox"><input type="checkbox" id="hTime">Время</label>
@@ -404,7 +405,7 @@ const S = {
   theme:{bg:'#000000',panel:'#102020',panel2:'#1a4040',text:'#ffffff',dim:'#828282',
          accent:'#00ffff',track:'#1a4040'},
   layout:{columns:1,rowStyle:'bar',custom:false,items:[],grid:{enabled:false,columns:2,rows:0,gap:4,margin:4}},
-  header:{enabled:true,title:'PC Monitor',showIp:true,showClients:true,showTime:false,timeZone:'UTC0',logo:-1},
+  header:{enabled:true,title:'PC Monitor',showTitle:true,showIp:true,showClients:true,showTime:false,timeZone:'UTC0',logo:-1},
   display:{fg:'#ffffff',scale:1,rotation:0},
   background:{enabled:false,slot:0}
 };
@@ -412,8 +413,14 @@ let have = {bg:[false,false,false,false], icon:[false,false,false,false,false,fa
 const bgImgs = {}, icImgs = {};
 let spriteWait = null;
 let metrics = [], selected = '', drag = null;
+function headerHeight(){
+  const h=S.header;
+  if(!h.enabled)return 0;
+  const rows=(h.showTitle!==false && h.title ? 1 : 0)+(h.showIp || h.showClients || h.showTime ? 1 : 0);
+  return h.logo>=0?35:(rows?3+16*rows:0);
+}
 function gridGeometry(){
-  const [W,H]=screenSize(), g=S.layout.grid, top=S.header.enabled?35:0;
+  const [W,H]=screenSize(), g=S.layout.grid, top=headerHeight();
   const maxRows=Math.max(1,Math.floor((H-top-2*g.margin+g.gap)/(20+g.gap)));
   const maxCols=Math.max(1,Math.floor((W-2*g.margin+g.gap)/(64+g.gap)));
   const columns=Math.max(1,Math.min(maxCols,Math.max(g.columns,Math.ceil(metrics.length/maxRows))));
@@ -429,7 +436,7 @@ function snapRect(p){
   p.x=s.margin+col*(g.w+s.gap);p.y=g.top+s.margin+row*(g.h+s.gap);p.w=g.w;p.h=g.h;
 }
 function rectFor(m, i){
-  const [W,H] = screenSize(), top = S.header.enabled ? 38 : 2;
+  const [W,H] = screenSize(), hh = headerHeight(), top = hh ? hh + 3 : 2;
   const cols = S.layout.columns === 2 && metrics.length > 1 ? 2 : 1;
   const rh = Math.max(20, Math.min(S.layout.rowStyle === 'big' ? H : 30,
     Math.floor((H-top-2)/Math.max(1,Math.ceil(metrics.length/cols)))));
@@ -441,8 +448,8 @@ function rectFor(m, i){
     p.x=s.margin+(i%g.columns)*(g.w+s.gap);p.y=g.top+s.margin+Math.floor(i/g.columns)*(g.h+s.gap);p.w=g.w;p.h=g.h;
   }
   if(!S.layout.custom && S.layout.grid.enabled)snapRect(p);
-  p.w = Math.max(64, Math.min(W,p.w)); p.h = Math.max(20,Math.min(H-(S.header.enabled?35:0),p.h));
-  p.x = Math.max(0,Math.min(W-p.w,p.x)); p.y = Math.max(S.header.enabled?35:0,Math.min(H-p.h,p.y));
+  p.w = Math.max(64, Math.min(W,p.w)); p.h = Math.max(20,Math.min(H-headerHeight(),p.h));
+  p.x = Math.max(0,Math.min(W-p.w,p.x)); p.y = Math.max(headerHeight(),Math.min(H-p.h,p.y));
   return p;
 }
 function storeRect(p){
@@ -573,6 +580,7 @@ function fillForm(){
   $('columns').value = String(S.layout.columns); $('rowStyle').value = S.layout.rowStyle;
   $('hEn').checked = S.header.enabled; $('hIp').checked = S.header.showIp;
   $('hCl').checked = S.header.showClients; $('hTime').checked = !!S.header.showTime;
+  $('hShowTitle').checked = S.header.showTitle !== false;
   $('hTitle').value = S.header.title;
   const tzSel = $('tz');
   if (![...tzSel.options].some(o => o.value === S.header.timeZone)) {
@@ -599,6 +607,7 @@ function readForm(){
   S.layout.columns = +$('columns').value; S.layout.rowStyle = $('rowStyle').value;
   S.header.enabled = $('hEn').checked; S.header.showIp = $('hIp').checked;
   S.header.showClients = $('hCl').checked; S.header.showTime = $('hTime').checked;
+  S.header.showTitle = $('hShowTitle').checked;
   S.header.title = $('hTitle').value.slice(0,24);
   S.header.timeZone = $('tz').value;
   S.header.logo = +$('logo').value;
@@ -644,21 +653,23 @@ function updatePreview(){
   if (S.background.enabled && bg && bg.width === W && bg.height === H)
     x.drawImage(bg, 0, 0, W, H);
   let top = 2;
-  if (S.header.enabled) {
-    x.fillStyle = S.theme.panel; x.fillRect(0, 0, W, 35);
+  const hh = headerHeight();
+  if (hh) {
+    x.fillStyle = S.theme.panel; x.fillRect(0, 0, W, hh);
     let tx = 6;
     if (S.header.logo >= 0 && icImgs[S.header.logo]) {
       x.drawImage(icImgs[S.header.logo], 5, 2, 16, 16); tx = 25;
     }
     x.fillStyle = S.theme.accent; x.font = '12px monospace';
-    x.fillText(S.header.title || 'PC Monitor', tx, 13);
+    const hasTitle = S.header.showTitle !== false && !!S.header.title;
+    if (hasTitle) x.fillText(S.header.title, tx, 13);
     const parts = [];
     if (S.header.showIp) parts.push('IP: ' + location.hostname);
     if (S.header.showClients) parts.push('WS: 1');
     if (S.header.showTime) parts.push('12:34');
     x.fillStyle = S.theme.dim; x.font = '10px monospace';
-    x.fillText(parts.join('   '), 6, 28);
-    top = 38;
+    x.fillText(parts.join('   '), tx, hasTitle ? 28 : 13);
+    top = hh + 3;
   }
   if(S.layout.grid.enabled){
     const g=gridGeometry(),s=S.layout.grid;x.strokeStyle='#607080';

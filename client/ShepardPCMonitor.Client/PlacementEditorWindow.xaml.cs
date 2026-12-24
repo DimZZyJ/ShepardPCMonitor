@@ -19,7 +19,17 @@ public partial class PlacementEditorWindow : Window
     private List<UiMetricPlacement>? _dragLayout;
     private int ScreenWidth => _vm.UiDisplayRotation is 90 or 270 ? 240 : 320;
     private int ScreenHeight => _vm.UiDisplayRotation is 90 or 270 ? 320 : 240;
-    private int BodyTop => _vm.UiHeaderEnabled ? 35 : 0;
+    private bool HasHeaderTitle => _vm.UiShowTitle && !string.IsNullOrEmpty(_vm.UiHeaderTitle);
+    private int BodyTop
+    {
+        get
+        {
+            if (!_vm.UiHeaderEnabled) return 0;
+            if (_vm.UiLogo >= 0) return 35;
+            var rows = (HasHeaderTitle ? 1 : 0) + (_vm.UiShowIp || _vm.UiShowClients || _vm.UiShowTime ? 1 : 0);
+            return rows > 0 ? 3 + 16 * rows : 0;
+        }
+    }
 
     public PlacementEditorWindow(MainViewModel vm)
     {
@@ -79,7 +89,7 @@ public partial class PlacementEditorWindow : Window
     private UiMetricPlacement Rectangle(MetricItemViewModel metric, int index)
     {
         var cols = _vm.UiColumns == 2 && _metrics.Count > 1 ? 2 : 1;
-        var top = _vm.UiHeaderEnabled ? 38 : 2;
+        var top = BodyTop > 0 ? BodyTop + 3 : 2;
         var height = Math.Max(20, (ScreenHeight - top - 2) / Math.Max(1, (_metrics.Count + cols - 1) / cols));
         if (!_vm.UiBigValue) height = Math.Min(30, height);
         var width = cols == 2 ? (ScreenWidth - 12) / 2 : ScreenWidth - 8;
@@ -129,10 +139,32 @@ public partial class PlacementEditorWindow : Window
         Screen.Height = ScreenHeight;
         Screen.Background = Color(_vm.UiBg);
         Screen.Children.Clear();
-        if (_vm.UiHeaderEnabled)
+        if (BodyTop > 0)
         {
-            var header = new Border { Width = ScreenWidth, Height = 35, Background = Color(_vm.UiPanel),
-                Child = new TextBlock { Text = _vm.UiHeaderTitle, Foreground = Color(_vm.UiAccent), FontSize = 14, Margin = new Thickness(4) } };
+            var content = new Canvas();
+            var textX = _vm.UiLogo >= 0 ? 36 : 4;
+            if (_vm.UiLogo >= 0)
+            {
+                var logo = new Border { Width = 32, Height = 32, BorderBrush = Color(_vm.UiAccent), BorderThickness = new Thickness(1) };
+                Canvas.SetLeft(logo, 2);
+                Canvas.SetTop(logo, (BodyTop - 32) / 2.0);
+                content.Children.Add(logo);
+            }
+            void AddLine(string text, int y, string color)
+            {
+                var line = new TextBlock { Text = text, Foreground = Color(color), FontSize = 12 };
+                Canvas.SetLeft(line, textX);
+                Canvas.SetTop(line, y);
+                content.Children.Add(line);
+            }
+            if (HasHeaderTitle) AddLine(_vm.UiHeaderTitle, 2, _vm.UiAccent);
+            var info = new List<string>();
+            if (_vm.UiShowIp) info.Add("IP: …");
+            if (_vm.UiShowClients) info.Add("WS: 1");
+            if (_vm.UiShowTime) info.Add("--:--");
+            AddLine(string.Join("  ", info), HasHeaderTitle ? 18 : 2, _vm.UiDim);
+            var header = new Border { Width = ScreenWidth, Height = BodyTop, Background = Color(_vm.UiPanel),
+                Child = content, ClipToBounds = true };
             Screen.Children.Add(header);
         }
         if (_grid.Enabled)

@@ -37,6 +37,7 @@ struct UiSettings {
   // Шапка.
   bool headerEnabled;
   String headerTitle;
+  bool showTitle;
   bool showIp;
   bool showClients;
   bool showTime;
@@ -62,6 +63,8 @@ struct UiSettings {
   // только присланные поля). Возвращает true, если изменено что-то видимое.
   bool applyFromJson(const String& uiJson);
 
+  int monitorHeaderHeight() const;
+  int displayHeaderHeight() const;
   String toJson() const;
 
   // NVS: сырой JSON команды, ключ "ui". Пустой ключ — значения по умолчанию.

@@ -157,7 +157,7 @@ bool MonitorMode::applyValues(const String& valuesJson) {
 void MonitorMode::drawBody(TFT_eSPI& tft, UI& ui) {
   const UiSettings& S = ui_settings();
   const bool bgOn = S.bgEnabled && sprites.bgUsable(S.bgSlot);
-  const int bodyTop = S.headerEnabled ? MAIN_HEADER_H : 0;
+  const int bodyTop = S.monitorHeaderHeight();
   auto eraseArea = [&](int x, int y, int w, int h) {
     if (bgOn) sprites.drawBgRegion(tft, x, y, w, h, S.bgSlot);
     else tft.fillRect(x, y, w, h, S.colBg);
@@ -173,7 +173,7 @@ void MonitorMode::drawBody(TFT_eSPI& tft, UI& ui) {
   struct Rect { int x, y, w, h; } rects[MONITOR_MAX_METRICS];
   MonitorCardLayout cards[MONITOR_MAX_METRICS];
   bool changed[MONITOR_MAX_METRICS] = {};
-  const int top = S.headerEnabled ? MAIN_HEADER_H + 3 : 2;
+  const int top = bodyTop ? bodyTop + 3 : 2;
   const int cols = S.columns == 2 && count_ > 1 ? 2 : 1;
   const int rows = (count_ + cols - 1) / cols;
   const int cellW = cols == 2 ? (SCREEN_W - 12) / 2 : SCREEN_W - 8;

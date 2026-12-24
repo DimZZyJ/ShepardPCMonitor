@@ -6,9 +6,9 @@ const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../src/net.cpp'), 'utf8');
 const page = source.slice(source.indexOf('const char UI_PAGE'));
 new vm.Script(page.match(/<script>([\s\S]*?)<\/script>/)[1]);
-const layout = source.slice(source.indexOf('function gridGeometry('), source.indexOf('function selectMetric('));
+const layout = source.slice(source.indexOf('function headerHeight('), source.indexOf('function selectMetric('));
 const context = {
-  S: { display: { rotation: 0 }, header: { enabled: true },
+  S: { display: { rotation: 0 }, header: { enabled: true, title: 'PC Monitor', showTitle: true, showIp: true, logo: -1 },
     layout: { columns: 1, rowStyle: 'bar', custom: true,
       grid: { enabled: false, columns: 2, rows: 0, gap: 4, margin: 4 },
       items: [{ key: 'cpu', x: 999, y: -4, w: 999, h: 999 }] } },
@@ -27,6 +27,15 @@ assert.deepEqual(rect(), [0, 35, 240, 285]);
 assert.equal(context.S.layout.items[0].x, 999);
 context.S.layout.custom = false;
 assert.deepEqual(rect(), [4, 38, 232, 30]);
+context.S.header.showTitle = false;
+assert.deepEqual(rect(), [4, 22, 232, 30]);
+context.S.header.showIp = false;
+assert.deepEqual(rect(), [4, 2, 232, 30]);
+context.S.header.logo = 0;
+assert.deepEqual(rect(), [4, 38, 232, 30]);
+context.S.header.logo = -1;
+context.S.header.showTitle = true;
+context.S.header.showIp = true;
 context.S.header.enabled = false;
 assert.deepEqual(rect(), [4, 2, 232, 30]);
 context.S.layout.custom = true;

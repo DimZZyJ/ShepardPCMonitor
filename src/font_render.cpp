@@ -18,7 +18,7 @@ uint16_t fontNextCodepoint(const String& str, int& index) {
 }
 
 static int glyphIndexFor(uint16_t cp) {
-  // Коды идут по возрастанию: сначала ASCII, затем кириллица.
+  // Коды идут по возрастанию: ASCII, знак градуса, кириллица.
   int lo = 0;
   int hi = FONT_GLYPH_COUNT - 1;
   while (lo <= hi) {

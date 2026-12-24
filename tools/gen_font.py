@@ -1,4 +1,4 @@
-"""Генератор моноширинного шрифта 8x16 (ASCII + кириллица) для TFT_eSPI.
+"""Генератор моноширинного шрифта 8x16 (ASCII + знак градуса + кириллица) для TFT_eSPI.
 
 Использование:
     py -3 tools/gen_font.py
@@ -17,7 +17,7 @@ OUT_PATH = ROOT / "include" / "Font8x16.h"
 
 GLYPH_W = 8
 GLYPH_H = 16
-CODEPOINTS = list(range(0x20, 0x7F)) + list(range(0x400, 0x460))
+CODEPOINTS = list(range(0x20, 0x7F)) + [0x00B0] + list(range(0x400, 0x460))
 
 
 def render_glyph(ch: str, font: ImageFont.FreeTypeFont) -> bytes:
@@ -47,7 +47,7 @@ def main() -> None:
 
     lines = [
         "// Сгенерировано tools/gen_font.py. Не редактируйте вручную.",
-        "// Моноширинный шрифт 8x16: ASCII (0x20-0x7E) + кириллица (U+0400-U+045F).",
+        "// Моноширинный шрифт 8x16: ASCII (0x20-0x7E) + знак градуса (U+00B0) + кириллица (U+0400-U+045F).",
         "#ifndef FONT_8X16_H",
         "#define FONT_8X16_H",
         "",
@@ -77,7 +77,7 @@ def main() -> None:
     print(f"Wrote {OUT_PATH}: {len(CODEPOINTS)} glyphs")
 
     # Небольшая визуальная проверка в консоли.
-    for cp in (0x41, 0x416, 0x422, 0x440):
+    for cp in (0x41, 0xB0, 0x416, 0x422, 0x440):
         glyph = glyphs[CODEPOINTS.index(cp)]
         print(f"\nU+{cp:04X} {chr(cp)}")
         for row in glyph:

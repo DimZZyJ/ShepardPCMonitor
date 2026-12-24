@@ -92,6 +92,7 @@ public sealed class UiHeader
 {
     public bool Enabled { get; set; } = true;
     public string Title { get; set; } = "PC Monitor";
+    public bool ShowTitle { get; set; } = true;
     public bool ShowIp { get; set; } = true;
     public bool ShowClients { get; set; } = true;
     /// <summary>Отображение текущего времени (NTP) в шапке.</summary>

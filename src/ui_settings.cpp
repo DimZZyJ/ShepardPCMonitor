@@ -65,6 +65,7 @@ void UiSettings::resetDefaults() {
 
   headerEnabled = true;
   headerTitle = "PC Monitor";
+  showTitle = true;
   showIp = true;
   showClients = true;
   showTime = false;
@@ -145,6 +146,7 @@ bool UiSettings::applyFromJson(const String& scope) {
       headerTitle.trim();
       if (headerTitle.length() > 2 * UI_MAX_TITLE_LEN) headerTitle = headerTitle.substring(0, UI_MAX_TITLE_LEN);
     }
+    showTitle = readBool(header, "showTitle", showTitle);
     showIp = readBool(header, "showIp", showIp);
     showClients = readBool(header, "showClients", showClients);
     showTime = readBool(header, "showTime", showTime);
@@ -176,6 +178,19 @@ bool UiSettings::applyFromJson(const String& scope) {
   return changed;
 }
 
+int UiSettings::monitorHeaderHeight() const {
+  if (!headerEnabled) return 0;
+  const int rows = (showTitle && headerTitle.length() ? 1 : 0) +
+                   (showIp || showClients || showTime ? 1 : 0);
+  return headerLogo >= 0 ? MAIN_HEADER_H : (rows ? 3 + 16 * rows : 0);
+}
+
+int UiSettings::displayHeaderHeight() const {
+  if (!headerEnabled) return 0;
+  const int rows = (showIp || showTime ? 1 : 0) + (showClients ? 1 : 0);
+  return rows ? 3 + 16 * rows : 0;
+}
+
 String UiSettings::toJson() const {
   String out = "{";
   out += "\"theme\":{\"bg\":\"" + hexColor(colBg) +
@@ -198,7 +213,8 @@ String UiSettings::toJson() const {
          ",\"gap\":" + String(gridGap) + ",\"margin\":" + String(gridMargin) + "}},";
   out += "\"header\":{\"enabled\":" + String(headerEnabled ? "true" : "false") +
          ",\"title\":\"" + jsonEscape(headerTitle) +
-         "\",\"showIp\":" + String(showIp ? "true" : "false") +
+         "\",\"showTitle\":" + String(showTitle ? "true" : "false") +
+         ",\"showIp\":" + String(showIp ? "true" : "false") +
          ",\"showClients\":" + String(showClients ? "true" : "false") +
          ",\"showTime\":" + String(showTime ? "true" : "false") +
          ",\"timeZone\":\"" + jsonEscape(timeZone) +

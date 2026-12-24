@@ -41,6 +41,7 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
     private bool _uiBigValue;
     private bool _uiHeaderEnabled;
     private string _uiHeaderTitle = "PC Monitor";
+    private bool _uiShowTitle = true;
     private bool _uiShowIp, _uiShowClients;
     private bool _uiShowTime;
     private int _uiLogo = -1;
@@ -259,6 +260,7 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
 
     public bool UiBigValue { get => _uiBigValue; set { if (SetProperty(ref _uiBigValue, value)) Save(); } }
     public bool UiHeaderEnabled { get => _uiHeaderEnabled; set { if (SetProperty(ref _uiHeaderEnabled, value)) Save(); } }
+    public bool UiShowTitle { get => _uiShowTitle; set { if (SetProperty(ref _uiShowTitle, value)) Save(); } }
     public bool UiShowIp { get => _uiShowIp; set { if (SetProperty(ref _uiShowIp, value)) Save(); } }
     public bool UiShowClients { get => _uiShowClients; set { if (SetProperty(ref _uiShowClients, value)) Save(); } }
     public bool UiShowTime { get => _uiShowTime; set { if (SetProperty(ref _uiShowTime, value)) Save(); } }
@@ -297,6 +299,7 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         UiBigValue = ui.Layout.RowStyle == "big";
         UiHeaderEnabled = ui.Header.Enabled;
         UiHeaderTitle = ui.Header.Title;
+        UiShowTitle = ui.Header.ShowTitle;
         UiShowIp = ui.Header.ShowIp;
         UiShowClients = ui.Header.ShowClients;
         UiShowTime = ui.Header.ShowTime;
@@ -328,7 +331,7 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         },
         Header = new UiHeader
         {
-            Enabled = UiHeaderEnabled, Title = UiHeaderTitle, ShowIp = UiShowIp,
+            Enabled = UiHeaderEnabled, Title = UiHeaderTitle, ShowTitle = UiShowTitle, ShowIp = UiShowIp,
             ShowClients = UiShowClients, ShowTime = UiShowTime, TimeZone = UiTimeZone, Logo = UiLogo,
         },
         Display = new UiDisplay
@@ -351,7 +354,7 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
                 custom = UiCustomLayout,
                 grid = new { enabled = PlacementGrid.Enabled, columns = PlacementGrid.Columns, rows = PlacementGrid.Rows, gap = PlacementGrid.Gap, margin = PlacementGrid.Margin },
                 items = UiPlacements.Select(p => new { key = p.Key, x = p.X, y = p.Y, w = p.W, h = p.H }) },
-            header = new { enabled = UiHeaderEnabled, title = UiHeaderTitle, showIp = UiShowIp,
+            header = new { enabled = UiHeaderEnabled, title = UiHeaderTitle, showTitle = UiShowTitle, showIp = UiShowIp,
                            showClients = UiShowClients, showTime = UiShowTime, timeZone = UiTimeZone, logo = UiLogo },
             display = new { fg = UiDisplayFg, scale = UiDisplayScale, rotation = NormalizeRotation(UiDisplayRotation) },
             background = new { enabled = UiBgEnabled, slot = UiBgSlot },
