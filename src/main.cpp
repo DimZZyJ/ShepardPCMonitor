@@ -105,6 +105,7 @@ class App {
     messages_.clear();
     lines_.clear();
     monitor_.clear();
+    net_.monitorSnapshot = "{\"metrics\":[]}";
     textColor_ = ui_settings().dispFg;
     textScale_ = static_cast<uint8_t>(ui_settings().dispScale);
     messages_.push_back(DisplayMessage("Соединение потеряно", COL_WARN, 2));
@@ -121,6 +122,7 @@ class App {
         messages_.clear();
         lines_.clear();
         monitor_.clear();
+        net_.monitorSnapshot = "{\"metrics\":[]}";
         showSetup();
         break;
 
@@ -135,6 +137,7 @@ class App {
         messages_.clear();
         lines_.clear();
         monitor_.clear();
+        net_.monitorSnapshot = "{\"metrics\":[]}";
         textColor_ = ui_settings().dispFg;
         textScale_ = static_cast<uint8_t>(ui_settings().dispScale);
         addMessage("Shepard Display ready", ui_settings().colAccent, 1);
@@ -270,6 +273,7 @@ class App {
       messages_.clear();
       lines_.clear();
       monitor_.clear();
+      net_.monitorSnapshot = "{\"metrics\":[]}";
       showDisplay();
       return true;
     }
@@ -458,7 +462,9 @@ class App {
       bool configFound = false;
       const String config = jsonObject(payload, "config", configFound);
       if (configFound) {
-        if (monitor_.applyConfig(config)) {
+        const bool active = monitor_.applyConfig(config);
+        net_.monitorSnapshot = monitor_.toJson();
+        if (active) {
           screen_ = Screen::Monitor;
           showMonitor();
         } else {

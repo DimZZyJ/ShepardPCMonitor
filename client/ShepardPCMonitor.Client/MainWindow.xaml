@@ -566,6 +566,7 @@
                                     <Button Content="Файл…" Command="{Binding ChooseBackgroundCommand}" Background="#394356" Margin="8,0,0,0"/>
                                     <Button Content="Загрузить фон" Command="{Binding UploadBackgroundCommand}" Margin="8,0,0,0"/>
                                 </WrapPanel>
+                                <Button Content="Редактор размещения показателей…" Click="OpenPlacementEditor" Margin="0,8,0,8"/>
                                 <Button Content="Применить оформление" Command="{Binding ApplyUiCommand}" Background="#1F7A4D"
                                         HorizontalAlignment="Left" MinWidth="180" Margin="0,12,0,0"/>
 

@@ -87,6 +87,12 @@ public partial class MainWindow : Window
         Topmost = false;
     }
 
+    private void OpenPlacementEditor(object sender, RoutedEventArgs e)
+    {
+        var editor = new PlacementEditorWindow(_viewModel) { Owner = this };
+        editor.ShowDialog();
+    }
+
     private void ExitApp()
     {
         _exiting = true;

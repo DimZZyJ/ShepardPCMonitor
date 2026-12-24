@@ -39,6 +39,7 @@ class MonitorMode {
   bool applyValues(const String& valuesJson);
   void clear();
 
+  String toJson() const;
   int count() const { return count_; }
   bool active() const { return count_ > 0; }
 

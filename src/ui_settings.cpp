@@ -53,6 +53,9 @@ void UiSettings::resetDefaults() {
   colTrack = COL_PANEL2;
 
   columns = 1;
+  customLayout = false;
+  placementCount = 0;
+  for (auto& item : placements) item = UiMetricPlacement();
   bigValue = false;
 
   headerEnabled = true;
@@ -93,6 +96,29 @@ bool UiSettings::applyFromJson(const String& scope) {
   const String layout = jsonObject(scope, "layout", found);
   if (found) {
     columns = readInt(layout, "columns", columns, 1, 2);
+    customLayout = readBool(layout, "custom", customLayout);
+    const String items = jsonArray(layout, "items", found);
+    if (found) {
+      placementCount = 0;
+      int pos = 0;
+      while (placementCount < 10) {
+        const String token = jsonNextToken(items, pos);
+        if (!token.length()) break;
+        if (token[0] != '{') continue;
+        UiMetricPlacement item;
+        item.key = jsonString(token, "key", found);
+        if (!found || !item.key.length() || item.key.length() > 48) continue;
+        bool duplicate = false;
+        for (int i = 0; i < placementCount; ++i)
+          if (placements[i].key == item.key) duplicate = true;
+        if (duplicate) continue;
+        item.x = readInt(token, "x", 4, 0, PANEL_SIDE_LONG - 1);
+        item.y = readInt(token, "y", 38, 0, PANEL_SIDE_LONG - 1);
+        item.w = readInt(token, "w", 150, 64, PANEL_SIDE_LONG);
+        item.h = readInt(token, "h", 30, 20, PANEL_SIDE_LONG);
+        placements[placementCount++] = item;
+      }
+    }
     const String rowStyle = jsonString(layout, "rowStyle", found);
     if (found) bigValue = rowStyle == "big";
   }
@@ -147,7 +173,14 @@ String UiSettings::toJson() const {
          "\",\"accent\":\"" + hexColor(colAccent) +
          "\",\"track\":\"" + hexColor(colTrack) + "\"},";
   out += "\"layout\":{\"columns\":" + String(columns) +
-         ",\"rowStyle\":\"" + String(bigValue ? "big" : "bar") + "\"},";
+         ",\"rowStyle\":\"" + String(bigValue ? "big" : "bar") + "\",\"custom\":" + String(customLayout ? "true" : "false") + ",\"items\":[";
+  for (int i = 0; i < placementCount; ++i) {
+    if (i) out += ',';
+    const auto& p = placements[i];
+    out += "{\"key\":\"" + jsonEscape(p.key) + "\",\"x\":" + String(p.x) +
+           ",\"y\":" + String(p.y) + ",\"w\":" + String(p.w) + ",\"h\":" + String(p.h) + "}";
+  }
+  out += "]},";
   out += "\"header\":{\"enabled\":" + String(headerEnabled ? "true" : "false") +
          ",\"title\":\"" + jsonEscape(headerTitle) +
          "\",\"showIp\":" + String(showIp ? "true" : "false") +

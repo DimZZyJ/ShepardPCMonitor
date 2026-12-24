@@ -223,6 +223,11 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
     // Прошивка принимает только кратные 90; прочее считываем как 0.
     private static int NormalizeRotation(int degrees) => degrees is 90 or 180 or 270 ? degrees : 0;
 
+    public bool UiCustomLayout { get; set; }
+    public List<UiMetricPlacement> UiPlacements { get; private set; } = [];
+    public void SavePlacementEditor() => Save();
+    public Task ReloadUiAsync() => FetchUiConfigAsync();
+
     private void ApplyUiSection(UiSection ui)
     {
         UiBg = ui.Theme.Bg;
@@ -232,6 +237,8 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         UiDim = ui.Theme.Dim;
         UiAccent = ui.Theme.Accent;
         UiTrack = ui.Theme.Track;
+        UiCustomLayout = ui.Layout.Custom;
+        UiPlacements = ui.Layout.Items ?? [];
         UiColumns = ui.Layout.Columns;
         UiBigValue = ui.Layout.RowStyle == "big";
         UiHeaderEnabled = ui.Header.Enabled;
@@ -260,6 +267,8 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         Layout = new UiLayout
         {
             Columns = UiColumns,
+            Custom = UiCustomLayout,
+            Items = UiPlacements,
             RowStyle = UiBigValue ? "big" : "bar",
         },
         Header = new UiHeader
@@ -283,7 +292,8 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         {
             theme = new { bg = UiBg, panel = UiPanel, panel2 = UiPanel2, text = UiText,
                           dim = UiDim, accent = UiAccent, track = UiTrack },
-            layout = new { columns = UiColumns, rowStyle = UiBigValue ? "big" : "bar" },
+            layout = new { columns = UiColumns, rowStyle = UiBigValue ? "big" : "bar",
+                custom = UiCustomLayout, items = UiPlacements.Select(p => new { key = p.Key, x = p.X, y = p.Y, w = p.W, h = p.H }) },
             header = new { enabled = UiHeaderEnabled, title = UiHeaderTitle, showIp = UiShowIp,
                            showClients = UiShowClients, showTime = UiShowTime, timeZone = UiTimeZone, logo = UiLogo },
             display = new { fg = UiDisplayFg, scale = UiDisplayScale, rotation = NormalizeRotation(UiDisplayRotation) },
@@ -386,7 +396,7 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
             var json = await http.GetStringAsync($"http://{Host}/ui/config");
-            var cfg = JsonSerializer.Deserialize<UiConfigResponse>(json);
+            var cfg = JsonSerializer.Deserialize<UiConfigResponse>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
             if (cfg?.Ui is { } ui)
             {
                 ui.BackgroundFile = BackgroundFile;

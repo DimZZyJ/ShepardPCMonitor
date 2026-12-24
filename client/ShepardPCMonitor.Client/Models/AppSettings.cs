@@ -65,6 +65,17 @@ public sealed class UiLayout
     public int Columns { get; set; } = 1;
     /// <summary>"bar" — строка с полосой, "big" — крупное число без полосы.</summary>
     public string RowStyle { get; set; } = "bar";
+    public bool Custom { get; set; }
+    public List<UiMetricPlacement> Items { get; set; } = [];
+}
+
+public sealed class UiMetricPlacement
+{
+    public string Key { get; set; } = "";
+    public int X { get; set; }
+    public int Y { get; set; } = 38;
+    public int W { get; set; } = 150;
+    public int H { get; set; } = 30;
 }
 
 public sealed class UiHeader

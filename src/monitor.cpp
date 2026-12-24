@@ -94,6 +94,20 @@ bool MonitorMode::applyConfig(const String& configJson) {
   return true;
 }
 
+String MonitorMode::toJson() const {
+  String out = "{\"metrics\":[";
+  for (int i = 0; i < count_; ++i) {
+    if (i) out += ',';
+    const auto& m = metrics_[i];
+    char color[8];
+    snprintf(color, sizeof(color), "#%02X%02X%02X", ((m.color >> 11) & 31) * 255 / 31,
+             ((m.color >> 5) & 63) * 255 / 63, (m.color & 31) * 255 / 31);
+    out += "{\"key\":\"" + jsonEscape(m.key) + "\",\"label\":\"" + jsonEscape(m.label) +
+           "\",\"unit\":\"" + jsonEscape(m.unit) + "\",\"color\":\"" + String(color) + "\"}";
+  }
+  return out + "]}";
+}
+
 bool MonitorMode::applyValues(const String& valuesJson) {
   bool any = false;
   int pos = 0;
@@ -173,6 +187,63 @@ void MonitorMode::drawBody(TFT_eSPI& tft, UI& ui) {
   }
 
   const MonitorLayout l = layoutFor(count_);
+  if (S.customLayout) {
+    struct Rect { int x, y, w, h; } rects[MONITOR_MAX_METRICS];
+    bool overlap = false;
+    bool dirty = redrawAll_;
+    for (int i = 0; i < count_; ++i) {
+      Rect& r = rects[i];
+      r = {4 + (i % l.cols) * (l.cellW + l.cellGap),
+           l.top + (i / l.cols) * l.rowHeight, l.cellW, l.rowHeight};
+      for (int j = 0; j < S.placementCount; ++j) {
+        const auto& p = S.placements[j];
+        if (p.key == metrics_[i].key) { r = {p.x, p.y, p.w, p.h}; break; }
+      }
+      r.w = constrain(r.w, 64, SCREEN_W);
+      r.h = constrain(r.h, 20, SCREEN_H - bodyTop);
+      r.x = constrain(r.x, 0, SCREEN_W - r.w);
+      r.y = constrain(r.y, bodyTop, SCREEN_H - r.h);
+      dirty |= formatValue(metrics_[i]) != metrics_[i].drawnValue;
+      const int bar = static_cast<int>((r.w - 4) * constrain(metrics_[i].value / metrics_[i].maxValue, 0.0f, 1.0f));
+      dirty |= !S.bigValue && bar != metrics_[i].drawnBarW;
+      for (int j = 0; j < i; ++j) {
+        const Rect& b = rects[j];
+        overlap |= r.x < b.x + b.w && b.x < r.x + r.w &&
+                   r.y < b.y + b.h && b.y < r.y + r.h;
+      }
+    }
+    if (!dirty) return;
+    // Перекрывающиеся карточки компонуются заново в порядке конфигурации.
+    const bool full = redrawAll_ || overlap;
+    if (full) eraseArea(0, bodyTop, SCREEN_W, SCREEN_H - bodyTop);
+    for (int i = 0; i < count_; ++i) {
+      auto& m = metrics_[i];
+      const String value = formatValue(m);
+      const Rect& r = rects[i];
+      const int bar = static_cast<int>((r.w - 4) * constrain(m.value / m.maxValue, 0.0f, 1.0f));
+      if (!full && value == m.drawnValue && (S.bigValue || bar == m.drawnBarW)) continue;
+      eraseArea(r.x, r.y, r.w, r.h);
+      const bool stacked = S.bigValue && r.h >= 44;
+      const int scale = stacked ? 2 : 1;
+      const String shown = fontEllipsize(value, (r.w - 4) / (FONT_CHAR_W * scale));
+      const int vw = fontTextWidth(shown, scale);
+      const int labelRoom = stacked ? r.w - 4 : r.w - vw - 8;
+      if (labelRoom >= FONT_CHAR_W)
+        ui.text(r.x + 2, r.y + 1, fontEllipsize(m.label, labelRoom / FONT_CHAR_W), m.color);
+      ui.text(r.x + r.w - 2 - vw, stacked ? r.y + r.h - 2 - FONT_CHAR_H * scale : r.y + 1,
+              shown, m.color, scale);
+      if (!S.bigValue) {
+        const int bw = r.w - 4;
+        const float ratio = m.hasValue ? constrain(m.value / m.maxValue, 0.0f, 1.0f) : 0;
+        tft.fillRect(r.x + 2, r.y + r.h - 3, bw, 2, S.colTrack);
+        tft.fillRect(r.x + 2, r.y + r.h - 3, static_cast<int>(bw * ratio), 2, m.color);
+      }
+      m.drawnBarW = bar;
+      m.drawnValue = value;
+    }
+    redrawAll_ = false;
+    return;
+  }
   if (redrawAll_) {
     eraseArea(0, bodyTop, SCREEN_W, SCREEN_H - bodyTop);
   }

@@ -307,6 +307,19 @@ canvas#prev{border:1px solid #2c374a;border-radius:6px;image-rendering:pixelated
   <div class="card">
     <b>Раскладка монитора</b>
     <div class="row">
+      <label class="checkbox"><input type="checkbox" id="custom">Ручное размещение</label>
+      <button id="arrange" type="button">Разместить автоматически</button>
+      <button id="refreshMetrics" type="button">Обновить показатели</button>
+    </div>
+    <div class="hint">Подключите ПК-клиент и отправьте показатели. Выберите карточку на превью и перетаскивайте её. Координаты и размеры — в пикселях экрана. Последняя карточка рисуется поверх предыдущих.</div>
+    <div class="row">
+      <label class="f">Показатель <select id="metricPick"></select></label>
+      <label class="f">X <input id="mx" type="number" min="0" max="319"></label>
+      <label class="f">Y <input id="my" type="number" min="0" max="319"></label>
+      <label class="f">Ширина <input id="mw" type="number" min="64" max="320"></label>
+      <label class="f">Высота <input id="mh" type="number" min="20" max="320"></label>
+    </div>
+    <div class="row">
       <label class="f">Колонки
         <select id="columns"><option value="1">1</option><option value="2">2</option></select>
       </label>
@@ -382,7 +395,7 @@ const state = $('state');
 const S = {
   theme:{bg:'#000000',panel:'#102020',panel2:'#1a4040',text:'#ffffff',dim:'#828282',
          accent:'#00ffff',track:'#1a4040'},
-  layout:{columns:1,rowStyle:'bar'},
+  layout:{columns:1,rowStyle:'bar',custom:false,items:[]},
   header:{enabled:true,title:'PC Monitor',showIp:true,showClients:true,showTime:false,timeZone:'UTC0',logo:-1},
   display:{fg:'#ffffff',scale:1,rotation:0},
   background:{enabled:false,slot:0}
@@ -390,6 +403,70 @@ const S = {
 let have = {bg:[false,false,false,false], icon:[false,false,false,false,false,false,false,false]};
 const bgImgs = {}, icImgs = {};
 let spriteWait = null;
+let metrics = [], selected = '', drag = null;
+function rectFor(m, i){
+  const [W,H] = screenSize(), top = S.header.enabled ? 38 : 2;
+  const cols = S.layout.columns === 2 && metrics.length > 1 ? 2 : 1;
+  const rh = Math.max(20, Math.min(S.layout.rowStyle === 'big' ? H : 30,
+    Math.floor((H-top-2)/Math.max(1,Math.ceil(metrics.length/cols)))));
+  const cw = cols === 2 ? Math.floor((W-12)/2) : W-8;
+  const saved = S.layout.custom && S.layout.items.find(p => p.key === m.key);
+  const p = saved ? {...saved} : {key:m.key,x:4+(i%cols)*(cw+4),y:top+Math.floor(i/cols)*rh,w:cw,h:rh};
+  p.w = Math.max(64, Math.min(W,p.w)); p.h = Math.max(20,Math.min(H-(S.header.enabled?35:0),p.h));
+  p.x = Math.max(0,Math.min(W-p.w,p.x)); p.y = Math.max(S.header.enabled?35:0,Math.min(H-p.h,p.y));
+  return p;
+}
+function storeRect(p){
+  S.layout.items = S.layout.items.filter(q => q.key !== p.key);
+  S.layout.items.push(p);
+}
+function selectMetric(){
+  selected = $('metricPick').value;
+  const i = metrics.findIndex(m => m.key === selected);
+  if (i < 0) return;
+  const p = rectFor(metrics[i],i);
+  for (const k of ['x','y','w','h']) $('m'+k).value = p[k];
+}
+async function loadMetrics(){
+  try {
+    const response = await fetch('/monitor/config');
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const c = await response.json(); metrics = (c.metrics || []).slice(0,10);
+    $('metricPick').replaceChildren(...metrics.map(m => {const o=document.createElement('option');o.value=m.key;o.textContent=m.label;return o;}));
+    if (metrics.some(m => m.key === selected)) $('metricPick').value = selected;
+    selectMetric(); updatePreview();
+    if (!metrics.length) state.textContent = 'Нет показателей: отправьте конфигурацию из ПК-клиента';
+  } catch(e) { state.textContent = 'Не удалось загрузить показатели: ' + e.message; }
+}
+function sendLayout(){
+  if (ws.readyState === 1) ws.send(JSON.stringify({mode:'ui',ui:{layout:S.layout}}));
+}
+$('refreshMetrics').onclick = loadMetrics;
+$('metricPick').onchange = () => {selectMetric(); updatePreview();};
+$('arrange').onclick = () => {S.layout.items=[];S.layout.custom=false;$('custom').checked=false;sendLayout();selectMetric();updatePreview();};
+for (const k of ['x','y','w','h']) $('m'+k).onchange = () => {
+  const i=metrics.findIndex(m=>m.key===selected); if(i<0)return;
+  const p=rectFor(metrics[i],i), v=Number($('m'+k).value); if(!Number.isFinite(v))return;
+  p[k]=Math.round(v);storeRect(p);S.layout.custom=true;$('custom').checked=true;
+  storeRect(rectFor(metrics[i],i));sendLayout();selectMetric();updatePreview();
+};
+const preview = $('prev'); preview.style.touchAction='none';preview.style.cursor='move';
+function pointer(e){const r=preview.getBoundingClientRect();return {x:(e.clientX-r.left)*preview.width/r.width,y:(e.clientY-r.top)*preview.height/r.height};}
+preview.onpointerdown = e => {
+  const q=pointer(e);
+  for(let i=metrics.length-1;i>=0;i--){const p=rectFor(metrics[i],i);
+    if(q.x>=p.x&&q.x<p.x+p.w&&q.y>=p.y&&q.y<p.y+p.h){
+      selected=p.key;$('metricPick').value=selected;selectMetric();
+      drag={dx:q.x-p.x,dy:q.y-p.y};preview.setPointerCapture(e.pointerId);updatePreview();break;
+    }
+  }
+};
+preview.onpointermove = e => {
+  if(!drag)return;const i=metrics.findIndex(m=>m.key===selected);if(i<0)return;
+  const q=pointer(e),p=rectFor(metrics[i],i);p.x=Math.round(q.x-drag.dx);p.y=Math.round(q.y-drag.dy);
+  S.layout.custom=true;$('custom').checked=true;storeRect(p);storeRect(rectFor(metrics[i],i));selectMetric();updatePreview();
+};
+preview.onpointerup = preview.onpointercancel = () => {if(drag){drag=null;sendLayout();}};
 
 const ws = new WebSocket('ws://' + location.hostname + ':81/');
 ws.onopen = () => { state.textContent = 'Подключено к ' + location.hostname; loadCfg(); };
@@ -417,7 +494,7 @@ async function loadCfg(){
     const c = await (await fetch('/ui/config')).json();
     for (const g in c.ui) Object.assign(S[g], c.ui[g]);
     if (c.sprites) have = c.sprites;
-    fillSlots(); fillForm(); updatePreview(); loadImages();
+    fillSlots(); fillForm(); updatePreview(); loadImages(); await loadMetrics();
   } catch (e) { fillSlots(); fillForm(); }
 }
 
@@ -441,6 +518,7 @@ function fillForm(){
   $('cPanel2').value = S.theme.panel2; $('cText').value = S.theme.text;
   $('cDim').value = S.theme.dim; $('cAccent').value = S.theme.accent;
   $('cTrack').value = S.theme.track;
+  $('custom').checked = !!S.layout.custom;
   $('columns').value = String(S.layout.columns); $('rowStyle').value = S.layout.rowStyle;
   $('hEn').checked = S.header.enabled; $('hIp').checked = S.header.showIp;
   $('hCl').checked = S.header.showClients; $('hTime').checked = !!S.header.showTime;
@@ -461,6 +539,7 @@ function readForm(){
   S.theme.panel2 = $('cPanel2').value; S.theme.text = $('cText').value;
   S.theme.dim = $('cDim').value; S.theme.accent = $('cAccent').value;
   S.theme.track = $('cTrack').value;
+  S.layout.custom = $('custom').checked;
   S.layout.columns = +$('columns').value; S.layout.rowStyle = $('rowStyle').value;
   S.header.enabled = $('hEn').checked; S.header.showIp = $('hIp').checked;
   S.header.showClients = $('hCl').checked; S.header.showTime = $('hTime').checked;
@@ -478,6 +557,7 @@ function apply(){
   updatePreview();
 }
 document.querySelectorAll('input,select').forEach(el => {
+  if (['metricPick','mx','my','mw','mh'].includes(el.id)) return;
   el.addEventListener('change', apply);
 });
 $('bright').addEventListener('input', () => $('brightVal').textContent = $('bright').value + '%');
@@ -512,29 +592,22 @@ function updatePreview(){
     x.fillText(parts.join('   '), 6, 28);
     top = 38;
   }
-  const cols = S.layout.columns, rows = Math.ceil(4 / cols), rh = Math.floor((H - 2 - top) / rows);
-  const cw = cols === 2 ? (W - 12) / 2 : W - 8;
-  const names = ['CPU','GPU','RAM','Диск'];
-  const vals = ['42%','71%','63.5%','88 MB/s'];
-  const fr = [0.42, 0.71, 0.635, 0.88];
-  const colsColor = [S.theme.accent, S.theme.text, S.theme.dim, S.theme.panel2];
-  for (let i = 0; i < 4; i++) {
-    const r = Math.floor(i / cols), q = i % cols;
-    const y = top + r * rh, cx = 4 + q * (cw + 4);
-    x.fillStyle = colsColor[i] || S.theme.text; x.font = '10px monospace';
-    x.fillText(names[i], cx + 2, y + 11);
-    if (S.layout.rowStyle === 'big' && rh >= 44) {
-      x.font = '20px monospace';
-      x.fillText(vals[i], cx + cw - x.measureText(vals[i]).width - 4, y + rh - 8);
-    } else {
-      x.textAlign = 'right';
-      x.fillText(vals[i], cx + cw - 4, y + 11);
-      x.textAlign = 'left';
-      if (S.layout.rowStyle !== 'big') {
-        x.fillStyle = S.theme.track; x.fillRect(cx + 2, y + rh - 8, cw - 4, 4);
-        x.fillStyle = colsColor[i] || S.theme.accent; x.fillRect(cx + 2, y + rh - 8, (cw - 4) * fr[i], 4);
-      }
-    }
+  for (let i = 0; i < metrics.length; i++) {
+    const m = metrics[i], p = rectFor(m,i), value = '--' + (m.unit || '');
+    x.save(); x.beginPath(); x.rect(p.x,p.y,p.w,p.h); x.clip();
+    x.fillStyle = S.theme.bg; x.fillRect(p.x,p.y,p.w,p.h);
+    if (S.background.enabled && bg && bg.width === W && bg.height === H)
+      x.drawImage(bg,p.x,p.y,p.w,p.h,p.x,p.y,p.w,p.h);
+    const stacked = S.layout.rowStyle === 'big' && p.h >= 44;
+    x.fillStyle = m.color || S.theme.text; x.font = '16px monospace';
+    const vw = value.length * (stacked ? 16 : 8), room = stacked ? p.w-4 : p.w-vw-8;
+    if(room>=8)x.fillText(m.label.slice(0,Math.floor(room/8)),p.x+2,p.y+14);
+    x.font = (stacked ? '32' : '16') + 'px monospace'; x.textAlign='right';
+    x.fillText(value,p.x+p.w-2,stacked?p.y+p.h-2:p.y+14);x.textAlign='left';
+    if(S.layout.rowStyle !== 'big'){x.fillStyle=S.theme.track;x.fillRect(p.x+2,p.y+p.h-3,p.w-4,2);}
+    x.restore();
+    x.strokeStyle = m.key === selected ? '#ffcc00' : '#606060';
+    x.strokeRect(p.x+.5,p.y+.5,p.w-1,p.h-1);
   }
 }
 
@@ -623,6 +696,10 @@ void NetworkManager::begin(StateCallback onStateChange, MessageCallback onMessag
   http_.on("/", [this]() { handleRoot(); });
   http_.on("/wifi", [this]() { handleWifiPage(); });
   http_.on("/ui", [this]() { handleUiPage(); });
+  http_.on("/monitor/config", [this]() {
+    http_.sendHeader("Cache-Control", "no-store");
+    http_.send(200, "application/json; charset=utf-8", monitorSnapshot);
+  });
   http_.on("/ui/config", [this]() { handleUiConfig(); });
   http_.on("/sprite.bin", [this]() { handleSpriteRaw(); });
   http_.on("/scan", [this]() { handleScan(); });

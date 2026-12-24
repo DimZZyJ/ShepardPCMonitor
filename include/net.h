@@ -43,6 +43,7 @@ class NetworkManager {
   int clientCount();
 
   // Рассылка текстового сообщения всем WS-клиентам (acked для sprite-загрузок).
+  String monitorSnapshot = "{\"metrics\":[]}";
   void sendWsText(const String& text);
 
   // Применяет POSIX-имя часового пояса и перезапускает NTP. Пустое значение = UTC0.

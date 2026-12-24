@@ -10,6 +10,11 @@ class TFT_eSPI;
 // Настройки внешнего вида дисплея: тема, layout, шапка, фон.
 // Приходят по WebSocket командой {"mode":"ui",...} от WPF-клиента или
 // со страницы /ui, хранятся в NVS (ключ "ui") в формате JSON команды.
+struct UiMetricPlacement {
+  String key;
+  int x = 4, y = 38, w = 150, h = 30;
+};
+
 struct UiSettings {
   // Тема: по умолчанию равна константам COL_* из config.h.
   uint16_t colBg;
@@ -21,6 +26,9 @@ struct UiSettings {
   uint16_t colTrack; // фон-дорожка полоски шкалы
 
   // Layout режима Monitor.
+  bool customLayout;
+  int placementCount;
+  UiMetricPlacement placements[10];
   int columns;   // 1 | 2 колонки
   bool bigValue; // rowStyle "big": крупные числа без полоски
 

@@ -1,0 +1,40 @@
+<Window x:Class="ShepardPCMonitor.Client.PlacementEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Размещение показателей" Width="900" Height="650" MinWidth="760" MinHeight="540"
+        WindowStartupLocation="CenterOwner" Background="#181B20" Foreground="#EEEEEE">
+    <Grid Margin="16">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <StackPanel>
+            <TextBlock Text="Перетаскивайте карточки на экране или задавайте координаты и размеры в пикселях." TextWrapping="Wrap"/>
+            <TextBlock Text="Показаны первые 10 включённых показателей. Перекрытия допустимы: последняя карточка сверху." Margin="0,5,0,10" TextWrapping="Wrap"/>
+            <WrapPanel>
+                <CheckBox x:Name="Custom" Content="Ручное размещение" Foreground="White" Margin="0,5,18,8" Click="CustomChanged"/>
+                <Button Content="Автоматическая раскладка" Click="AutoArrange" Padding="10,4" Margin="0,0,8,8"/>
+                <Button Content="Прочитать с платы" Click="Reload" Padding="10,4" Margin="0,0,8,8"/>
+            </WrapPanel>
+        </StackPanel>
+        <Grid Grid.Row="1" Margin="0,10,0,10">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="210"/></Grid.ColumnDefinitions>
+            <Border BorderBrush="#666666" BorderThickness="1" Margin="0,0,16,0" Background="#101010">
+                <Viewbox Stretch="Uniform" Margin="10"><Canvas x:Name="Screen" Width="320" Height="240" ClipToBounds="True"/></Viewbox>
+            </Border>
+            <StackPanel Grid.Column="1">
+                <TextBlock Text="Показатель"/>
+                <ComboBox x:Name="Picker" DisplayMemberPath="Label" SelectionChanged="SelectionChanged" Margin="0,5,0,15"/>
+                <TextBlock Text="X"/><TextBox x:Name="PosX" Margin="0,3,0,8"/>
+                <TextBlock Text="Y"/><TextBox x:Name="PosY" Margin="0,3,0,8"/>
+                <TextBlock Text="Ширина (не менее 64)"/><TextBox x:Name="SizeW" Margin="0,3,0,8"/>
+                <TextBlock Text="Высота (не менее 20)"/><TextBox x:Name="SizeH" Margin="0,3,0,8"/>
+                <Button Content="Изменить карточку" Click="UpdateRectangle" Padding="8,5"/>
+            </StackPanel>
+        </Grid>
+        <StackPanel Grid.Row="2">
+            <TextBlock x:Name="Message" Text="Превью размещения: значения появятся на дисплее при передаче с ПК." TextWrapping="Wrap" Margin="0,0,0,8"/>
+            <WrapPanel>
+                <Button Content="Сохранить и применить на плате" Click="Apply" Padding="12,7" Margin="0,0,10,0"/>
+                <Button Content="Закрыть" Click="CloseEditor" Padding="12,7"/>
+            </WrapPanel>
+        </StackPanel>
+    </Grid>
+</Window>
