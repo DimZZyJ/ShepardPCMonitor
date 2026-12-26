@@ -46,7 +46,7 @@ public sealed class UiSection
     public string BackgroundFile { get; set; } = "";
 
     /// <summary>Затемнение фона при конвертации, 20..100 (%).</summary>
-    public int Brightness { get; set; } = 70;
+    public int Brightness { get; set; } = 50;
 }
 
 public sealed class UiTheme

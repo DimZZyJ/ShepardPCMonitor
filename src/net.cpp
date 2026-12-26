@@ -264,7 +264,7 @@ canvas#prev{border:1px solid #2c374a;border-radius:6px;image-rendering:pixelated
     </div>
     <input type="file" id="bgFile" accept="image/*">
     <div class="row">
-      <label class="f">Яркость <input type="range" id="bright" min="20" max="100" value="70">
+      <label class="f">Яркость <input type="range" id="bright" min="20" max="100" value="50">
         <span id="brightVal">70%</span></label>
     </div>
     <div class="row"><button id="bgUp">Загрузить фон</button><span id="prog"></span></div>

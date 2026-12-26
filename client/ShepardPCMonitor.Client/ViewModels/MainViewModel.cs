@@ -59,7 +59,7 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
     private bool _uiBgEnabled;
     private int _uiBgSlot;
     private string _backgroundFile = "";
-    private int _brightness = 70;
+    private int _brightness = 50;
 
     public MainViewModel()
     {
