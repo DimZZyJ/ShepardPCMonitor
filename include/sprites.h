@@ -39,6 +39,8 @@ class SpriteStore {
   // Рисует область фона (x,y,w,h в координатах экрана) из файла слота.
   // Полоса стрипа кэшируется в RAM, повторные стирания ячеек дёшевы.
   bool drawBgRegion(TFT_eSPI& tft, int x, int y, int w, int h, int slot);
+  bool drawBgStrip(TFT_eSprite& target, int slot, int firstRow);
+  static const int kStripRows = 12;
 
   // Рисует иконку центром в (cx, cy). false, если слот пуст.
   bool drawIconCentered(TFT_eSPI& tft, int cx, int cy, int slot);
@@ -50,8 +52,6 @@ class SpriteStore {
   bool openRaw(const String& kind, int slot, File& out);
 
  private:
-  static const int kStripRows = 12;
-
   bool ensureStrip(int slot, int firstRow);
   bool loadHeader(const String& path, int& w, int& h, uint32_t& pixels);
 

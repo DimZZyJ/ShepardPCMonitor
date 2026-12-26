@@ -34,9 +34,10 @@ public static class SpriteUploader
             double scale = Math.Max(w / (double)image.PixelWidth, h / (double)image.PixelHeight);
             double dw = image.PixelWidth * scale;
             double dh = image.PixelHeight * scale;
+            dc.DrawRectangle(Brushes.Black, null, new Rect(0, 0, w, h));
             dc.DrawImage(image, new Rect((w - dw) / 2, (h - dh) / 2, dw, dh));
         }
-        var target = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Bgra32);
+        var target = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
         target.Render(visual);
 
         var px = new byte[w * h * 4];
@@ -50,7 +51,7 @@ public static class SpriteUploader
         int o = 4;
         for (int i = 0; i < w * h; i++)
         {
-            // Bgra32: байты B, G, R, A.
+            // Pbgra32 поверх чёрной подложки: байты B, G, R, A; альфа = 255.
             byte b = (byte)(px[i * 4] * k);
             byte g = (byte)(px[i * 4 + 1] * k);
             byte r = (byte)(px[i * 4 + 2] * k);
@@ -81,11 +82,13 @@ public static class SpriteUploader
             size = pixels.Length,
         });
 
+        var ready = waiting();
         await ws.SendAsync(header);
-        if (await waiting() != "ready")
-            throw new InvalidOperationException("Плата отвергла загрузку");
+        if (await ready != "ready")
+            throw new InvalidOperationException("Неожиданный ответ платы при начале загрузки");
 
-        for (int off = 0; off < pixels.Length; off += ChunkSize)
+        // Заголовок файла прошивка записывает сама из JSON; передаём только пиксели.
+        for (int off = 4; off < pixels.Length; off += ChunkSize)
         {
             int len = Math.Min(ChunkSize, pixels.Length - off);
             await ws.SendBinaryAsync(new ReadOnlyMemory<byte>(pixels, off, len));
@@ -93,8 +96,9 @@ public static class SpriteUploader
             await Task.Delay(15);
         }
 
+        var completed = waiting();
         await ws.SendAsync("{\"mode\":\"sprite_end\"}");
-        if (await waiting() != "ok")
+        if (await completed != "ok")
             throw new InvalidOperationException("Плата не приняла спрайт целиком");
     }
 }

@@ -595,7 +595,8 @@
                                     <ComboBox Width="70" ItemsSource="{StaticResource BgSlotList}"
                                               SelectedIndex="{Binding UiBgSlot}"/>
                                     <TextBlock Text="Яркость %" Style="{StaticResource UiFieldLabel}"/>
-                                    <TextBox Text="{Binding Brightness, UpdateSourceTrigger=PropertyChanged}" Width="46"/>
+                                    <TextBox Text="{Binding Brightness, UpdateSourceTrigger=LostFocus}" Width="46"
+                                             ToolTip="Яркость от 20 до 100%. Значение применяется после выхода из поля."/>
                                 </WrapPanel>
                                 <WrapPanel Margin="0,6,0,0">
                                     <TextBox Text="{Binding BackgroundFile, UpdateSourceTrigger=PropertyChanged}" Width="330"

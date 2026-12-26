@@ -36,7 +36,8 @@ String formatValue(const MonitorMetric& metric) {
   return String(metric.value, static_cast<unsigned int>(metric.decimals)) + metric.unit;
 }
 
-void drawHistory(TFT_eSPI& tft, const MonitorMetric& m, int x, int y, int w, int h,
+template <typename Surface>
+void drawHistory(Surface& tft, const MonitorMetric& m, int x, int y, int w, int h,
                  uint16_t track) {
   tft.drawFastHLine(x, y + h - 1, w, track);
   tft.drawFastHLine(x, y + h / 2, w, track);
@@ -222,6 +223,60 @@ void MonitorMode::drawBody(TFT_eSPI& tft, UI& ui) {
   }
   if (!dirty) return;
   const bool full = redrawAll_ || overlap;
+  if (bgOn) {
+    static TFT_eSprite strip(&tft);
+    if (strip.width() != SCREEN_W) {
+      strip.deleteSprite();
+      strip.setColorDepth(16);
+      strip.createSprite(SCREEN_W, SpriteStore::kStripRows);
+    }
+    if (strip.created()) {
+      for (int y = bodyTop; y < SCREEN_H; y += SpriteStore::kStripRows) {
+        const int height = min(SpriteStore::kStripRows, SCREEN_H - y);
+        int left = SCREEN_W, right = 0;
+        if (full) { left = 0; right = SCREEN_W; }
+        else for (int i = 0; i < count_; ++i) {
+          const auto& r = rects[i];
+          if (changed[i] && r.y < y + height && y < r.y + r.h) {
+            left = min(left, r.x);
+            right = max(right, r.x + r.w);
+          }
+        }
+        if (left >= right) continue;
+        strip.fillSprite(S.colBg);
+        sprites.drawBgStrip(strip, S.bgSlot, y);
+        for (int i = 0; i < count_; ++i) {
+          const auto& r = rects[i];
+          if (r.y >= y + height || y >= r.y + r.h) continue;
+          const auto& m = metrics_[i];
+          const auto& c = cards[i];
+          const String value = formatValue(m);
+          const String shown = fontEllipsize(value, (r.w - 4) / (FONT_CHAR_W * c.scale));
+          const int vw = fontTextWidth(shown, c.scale);
+          const int labelRoom = c.stacked ? r.w - 4 : r.w - vw - 8;
+          if (labelRoom >= FONT_CHAR_W)
+            fontDrawText(strip, r.x + 2, r.y + 1 - y,
+                         fontEllipsize(m.label, labelRoom / FONT_CHAR_W), m.color);
+          fontDrawText(strip, r.x + r.w - 2 - vw, r.y + c.valueY - y, shown, m.color, c.scale);
+          if (c.graphH) drawHistory(strip, m, r.x + 2, r.y + c.graphY - y, r.w - 4, c.graphH, S.colTrack);
+          if (c.barH) {
+            const int bar = static_cast<int>((r.w - 4) * constrain(m.value / m.maxValue, 0.0f, 1.0f));
+            strip.fillRect(r.x + 2, r.y + r.h - 3 - y, r.w - 4, c.barH, S.colTrack);
+            strip.fillRect(r.x + 2, r.y + r.h - 3 - y, bar, c.barH, m.color);
+          }
+        }
+        strip.pushSprite(left, y, left, 0, right - left, height);
+      }
+      for (int i = 0; i < count_; ++i) {
+        auto& m = metrics_[i];
+        m.drawnValue = formatValue(m);
+        m.drawnBarW = static_cast<int>((rects[i].w - 4) * constrain(m.value / m.maxValue, 0.0f, 1.0f));
+        m.drawnHistoryRevision = m.historyRevision;
+      }
+      redrawAll_ = false;
+      return;
+    }
+  }
   if (full) eraseArea(0, bodyTop, SCREEN_W, SCREEN_H - bodyTop);
   for (int i = 0; i < count_; ++i) {
     if (!full && !changed[i]) continue;

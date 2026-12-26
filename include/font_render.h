@@ -27,6 +27,8 @@ std::vector<String> fontWrap(const String& str, int maxGlyphs);
 // Рисует одну строку. Фон не закрашивается.
 void fontDrawText(TFT_eSPI& tft, int x, int y, const String& str,
                   uint16_t color, uint8_t scale = 1);
+void fontDrawText(TFT_eSprite& sprite, int x, int y, const String& str,
+                  uint16_t color, uint8_t scale = 1);
 
 // Рисует строку с закрашиванием прямоугольника фона.
 void fontDrawTextBg(TFT_eSPI& tft, int x, int y, const String& str,

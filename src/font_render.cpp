@@ -1,5 +1,7 @@
 #include "font_render.h"
 
+#include <type_traits>
+
 uint16_t fontNextCodepoint(const String& str, int& index) {
   if (index < 0 || index >= str.length()) return 0;
   const uint8_t c = static_cast<uint8_t>(str[index++]);
@@ -111,8 +113,9 @@ std::vector<String> fontWrap(const String& str, int maxGlyphs) {
   return result;
 }
 
-void fontDrawText(TFT_eSPI& tft, int x, int y, const String& str,
-                  uint16_t color, uint8_t scale) {
+template <typename Surface>
+static void drawText(Surface& tft, int x, int y, const String& str,
+                     uint16_t color, uint8_t scale) {
   int index = 0;
   int glyph = 0;
   const int step = FONT_CHAR_W * static_cast<int>(scale);
@@ -124,9 +127,12 @@ void fontDrawText(TFT_eSPI& tft, int x, int y, const String& str,
     if (gi < 0) { glyph++; continue; }
     const uint8_t* bitmap = &FONT_GLYPHS[gi][0];
     const int gx = x + glyph * step;
-    if (scale == 1) {
+    if (std::is_same<Surface, TFT_eSPI>::value && scale == 1) {
       tft.drawBitmap(gx, y, bitmap, FONT_CHAR_W, FONT_CHAR_H, color);
-    } else {
+      glyph++;
+      continue;
+    }
+    {
       for (int row = 0; row < FONT_CHAR_H; row++) {
         const uint8_t bits = pgm_read_byte(bitmap + row);
         for (int col = 0; col < FONT_CHAR_W; col++) {
@@ -138,6 +144,16 @@ void fontDrawText(TFT_eSPI& tft, int x, int y, const String& str,
     }
     glyph++;
   }
+}
+
+void fontDrawText(TFT_eSPI& tft, int x, int y, const String& str,
+                  uint16_t color, uint8_t scale) {
+  drawText(tft, x, y, str, color, scale);
+}
+
+void fontDrawText(TFT_eSprite& sprite, int x, int y, const String& str,
+                  uint16_t color, uint8_t scale) {
+  drawText(sprite, x, y, str, color, scale);
 }
 
 void fontDrawTextBg(TFT_eSPI& tft, int x, int y, const String& str,

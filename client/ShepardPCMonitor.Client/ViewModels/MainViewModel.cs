@@ -414,6 +414,7 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
             var portrait = NormalizeRotation(UiDisplayRotation) is 90 or 270;
             var (bw, bh) = portrait ? (240, 320) : (320, 240);
             var pixels = SpriteUploader.Encode(BackgroundFile, bw, bh, Brightness / 100.0);
+            await _socket.SendAsync(BuildUiMessage());
             await SpriteUploader.UploadAsync(_socket, "bg", UiBgSlot, pixels, () => WaitForSpriteAsync());
             UiBgEnabled = true;
             await _socket.SendAsync(BuildUiMessage());
@@ -439,7 +440,17 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
             if (doc.RootElement.TryGetProperty("sprite", out var status))
             {
                 var tcs = Interlocked.Exchange(ref _spriteTcs, null);
-                tcs?.TrySetResult(status.GetString() ?? "error");
+                if (status.GetString() == "error")
+                {
+                    var reason = doc.RootElement.TryGetProperty("reason", out var value)
+                        ? value.GetString() : null;
+                    tcs?.TrySetException(new InvalidOperationException(
+                        "Плата отвергла загрузку: " + (reason ?? "причина не указана")));
+                }
+                else
+                {
+                    tcs?.TrySetResult(status.GetString() ?? "unknown");
+                }
             }
         }
         catch (JsonException)
@@ -454,7 +465,9 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         _spriteTcs = tcs;
         var completed = await Task.WhenAny(tcs.Task, Task.Delay(timeoutMs));
         Interlocked.CompareExchange(ref _spriteTcs, null, tcs);
-        return completed == tcs.Task ? await tcs.Task : "timeout";
+        if (completed != tcs.Task)
+            throw new TimeoutException("Плата не ответила на команду загрузки за 25 секунд");
+        return await tcs.Task;
     }
 
     /// <summary>

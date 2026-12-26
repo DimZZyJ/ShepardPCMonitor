@@ -12,6 +12,14 @@ const char* kIconPaths[SPRITE_ICON_SLOTS] = {"/ic0.raw", "/ic1.raw", "/ic2.raw",
 
 uint16_t readU16LE(const uint8_t* p) { return static_cast<uint16_t>(p[0] | (p[1] << 8)); }
 
+void pushRgb565(TFT_eSPI& tft, int x, int y, int w, int h, uint16_t* pixels) {
+  const bool previousSwap = tft.getSwapBytes();
+  // Файлы содержат RGB565 little-endian; SPI требует старший байт первым.
+  tft.setSwapBytes(true);
+  tft.pushImage(x, y, w, h, pixels);
+  tft.setSwapBytes(previousSwap);
+}
+
 }  // namespace
 
 String SpriteStore::pathFor(const String& kind, int slot) const {
@@ -21,7 +29,7 @@ String SpriteStore::pathFor(const String& kind, int slot) const {
 }
 
 bool SpriteStore::begin() {
-  mounted_ = LittleFS.begin(true);
+  mounted_ = LittleFS.begin(true, "/littlefs", 10, "storage");
   Serial.printf("[FS] LittleFS: %s\n", mounted_ ? "смонтирован" : "недоступен");
   if (!mounted_) return false;
 
@@ -226,6 +234,13 @@ bool SpriteStore::ensureStrip(int slot, int firstRow) {
   return stripRows_ > 0;
 }
 
+bool SpriteStore::drawBgStrip(TFT_eSprite& target, int slot, int firstRow) {
+  if (!bgUsable(slot) || !ensureStrip(slot, firstRow)) return false;
+  target.setSwapBytes(true);
+  target.pushImage(0, 0, SCREEN_W, stripRows_, strip_);
+  return true;
+}
+
 bool SpriteStore::drawBgRegion(TFT_eSPI& tft, int x, int y, int w, int h, int slot) {
   if (!bgUsable(slot) || w <= 0 || h <= 0) return false;
 
@@ -245,12 +260,12 @@ bool SpriteStore::drawBgRegion(TFT_eSPI& tft, int x, int y, int w, int h, int sl
     const int last = min(stripStart + kStripRows, y2);
     if (x1 == 0 && x2 == SCREEN_W) {
       // Область на всю ширину — можно отдать целый блок строк.
-      tft.pushImage(0, row, SCREEN_W, last - row,
-                    strip_ + static_cast<size_t>(row - stripStart) * SCREEN_W, false);
+      pushRgb565(tft, 0, row, SCREEN_W, last - row,
+                 strip_ + static_cast<size_t>(row - stripStart) * SCREEN_W);
     } else {
       for (int r = row; r < last; r++) {
-        tft.pushImage(x1, r, x2 - x1, 1,
-                      strip_ + static_cast<size_t>(r - stripStart) * SCREEN_W + x1, false);
+        pushRgb565(tft, x1, r, x2 - x1, 1,
+                   strip_ + static_cast<size_t>(r - stripStart) * SCREEN_W + x1);
       }
     }
     row = last;
@@ -278,7 +293,7 @@ bool SpriteStore::drawIconCentered(TFT_eSPI& tft, int cx, int cy, int slot) {
   f.close();
   if (!ok) return false;
 
-  tft.pushImage(cx - w / 2, cy - h / 2, w, h, buf, false);
+  pushRgb565(tft, cx - w / 2, cy - h / 2, w, h, buf);
   return true;
 }
 
