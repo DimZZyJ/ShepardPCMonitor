@@ -14,6 +14,13 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
     private readonly WebSocketClientService _socket = new();
     private readonly MetricsCollector _collector = new();
     private readonly DispatcherTimer _timer;
+    private readonly DispatcherTimer _reconnectTimer;
+    private Uri? _lastConnectedUri;
+    private CancellationTokenSource? _connectCts;
+    private Task? _connectTask;
+    private bool _reconnectEnabled;
+    private bool _disconnecting;
+    private bool _disposed;
     private readonly RelayCommand _connectCommand;
     private readonly RelayCommand _disconnectCommand;
     private readonly RelayCommand _applyCommand;
@@ -83,8 +90,9 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         // Если exe переехал, запись автозапуска должна указывать на текущий путь.
         StartupManager.Set(_startWithWindows);
 
-        _connectCommand = new RelayCommand(_ => _ = ConnectAsync(), _ => !IsConnected && !IsBusy);
-        _disconnectCommand = new RelayCommand(_ => _ = DisconnectAsync(), _ => IsConnected);
+        _connectCommand = new RelayCommand(_ => _ = ConnectAsync(), _ => !IsConnected && !IsBusy && !_disconnecting);
+        _disconnectCommand = new RelayCommand(_ => _ = DisconnectAsync(),
+            _ => !_disconnecting && (IsConnected || IsBusy || _reconnectEnabled));
         _applyCommand = new RelayCommand(_ => _ = ApplyAsync(), _ => IsConnected);
         _applyUiCommand = new RelayCommand(_ => _ = ApplyUiAsync(), _ => IsConnected && !IsBusy);
         _chooseBgCommand = new RelayCommand(_ => ChooseBackground());
@@ -105,9 +113,12 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(IntervalMs) };
         _timer.Tick += Timer_Tick;
+        _reconnectTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        _reconnectTimer.Tick += ReconnectTimer_Tick;
 
         ApplyUiSection(settings.Ui);
         _socket.TextReceived += OnSocketText;
+        _socket.Disconnected += OnSocketDisconnected;
     }
 
     public bool IsAdministrator
@@ -457,7 +468,7 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
             var json = await http.GetStringAsync($"http://{Host}/ui/config");
             var cfg = JsonSerializer.Deserialize<UiConfigResponse>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-            if (cfg?.Ui is { } ui)
+            if (cfg?.Ui is { } ui && IsConnected && !_disconnecting && !_disposed)
             {
                 ui.BackgroundFile = BackgroundFile;
                 ui.Brightness = Brightness;
@@ -497,53 +508,101 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         await ConnectAsync();
     }
 
-    private async Task ConnectAsync()
+    private Task ConnectAsync()
     {
-        if (IsBusy || IsConnected) return;
+        if (IsBusy || IsConnected || _disconnecting || _disposed) return Task.CompletedTask;
         if (string.IsNullOrWhiteSpace(Host))
         {
             StatusText = "Укажите IP-адрес или имя платы";
-            return;
+            return Task.CompletedTask;
         }
         if (Port is < 1 or > 65535)
         {
             StatusText = "Неверный номер порта";
-            return;
+            return Task.CompletedTask;
+        }
+        if (!Uri.TryCreate($"ws://{Host}:{Port}/", UriKind.Absolute, out var uri))
+        {
+            StatusText = "Неверный адрес платы";
+            return Task.CompletedTask;
         }
 
+        return _connectTask = ConnectToAsync(uri);
+    }
+
+    private async Task ConnectToAsync(Uri uri)
+    {
         IsBusy = true;
-        StatusText = $"Подключение к {Host}:{Port}...";
+        StatusText = $"Подключение к {uri.Host}:{uri.Port}...";
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        _connectCts = timeout;
         try
         {
-            await _socket.DisconnectAsync();
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            await _socket.ConnectAsync(new Uri($"ws://{Host}:{Port}/"), timeout.Token);
+            await _socket.ConnectAsync(uri, timeout.Token);
+            timeout.Token.ThrowIfCancellationRequested();
+            await SendConfigAsync(timeout.Token);
+            timeout.Token.ThrowIfCancellationRequested();
 
+            _lastConnectedUri = uri;
+            _reconnectEnabled = true;
+            _reconnectTimer.Stop();
             IsConnected = true;
             StatusText = "Подключено — режим PC Monitor";
             Save();
-            await SendConfigAsync();
             StartTimer();
             _ = FetchUiConfigAsync();
         }
         catch (Exception ex)
         {
             await _socket.DisconnectAsync();
-            HandleConnectionLost("Ошибка подключения: " + ex.Message);
+            if (!_disconnecting && !_disposed)
+                HandleConnectionLost("Ошибка подключения: " + ex.Message);
         }
         finally
         {
+            _connectCts = null;
             IsBusy = false;
         }
     }
 
+    private void ReconnectTimer_Tick(object? sender, EventArgs e)
+    {
+        if (!_reconnectEnabled || _lastConnectedUri is null || IsConnected || IsBusy || _disconnecting || _disposed)
+            return;
+        _connectTask = ConnectToAsync(_lastConnectedUri);
+    }
+
+    private void OnSocketDisconnected(string? error)
+    {
+        _timer.Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_disposed || _disconnecting || IsBusy || !IsConnected || _socket.IsConnected) return;
+            HandleConnectionLost(error is null ? "Соединение с платой потеряно" : "Соединение потеряно: " + error);
+        }));
+    }
+
     private async Task DisconnectAsync()
     {
-        if (!IsConnected && !IsBusy) return;
+        if (_disconnecting) return;
+        _disconnecting = true;
+        _reconnectEnabled = false;
+        _reconnectTimer.Stop();
         _timer.Stop();
-        await _socket.DisconnectAsync();
-        HandleConnectionLost("Отключено");
-        Save();
+        IsConnected = false;
+        _connectCts?.Cancel();
+        RefreshCommands();
+        try
+        {
+            if (_connectTask is not null) await _connectTask;
+            await _socket.DisconnectAsync();
+            HandleConnectionLost("Отключено");
+            Save();
+        }
+        finally
+        {
+            _disconnecting = false;
+            RefreshCommands();
+        }
     }
 
     private async Task ApplyAsync()
@@ -583,11 +642,11 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
         return JsonSerializer.Serialize(new { mode = "monitor", config });
     }
 
-    private async Task SendConfigAsync()
+    private async Task SendConfigAsync(CancellationToken cancellationToken = default)
     {
         var message = BuildConfigMessage();
         if (message is null) return;
-        await _socket.SendAsync(message);
+        await _socket.SendAsync(message, cancellationToken);
     }
 
     private void StartTimer()
@@ -650,9 +709,17 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
     {
         _timer.Stop();
         IsConnected = false;
-        IsBusy = false;
         foreach (var item in Metrics) item.ResetValue();
-        StatusText = message;
+        if (_reconnectEnabled && _lastConnectedUri is not null && !_disconnecting && !_disposed)
+        {
+            StatusText = $"{message}. Повторное подключение к {_lastConnectedUri.Host}:{_lastConnectedUri.Port} каждые 5 секунд";
+            if (!_reconnectTimer.IsEnabled) _reconnectTimer.Start();
+        }
+        else
+        {
+            StatusText = message;
+        }
+        RefreshCommands();
     }
 
     private void Move(object? parameter, int delta)
@@ -781,9 +848,16 @@ public sealed class MainViewModel : ViewModelBase, IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
+        _socket.Disconnected -= OnSocketDisconnected;
+        _socket.TextReceived -= OnSocketText;
+        _reconnectEnabled = false;
+        _reconnectTimer.Stop();
         _timer.Stop();
+        _connectCts?.Cancel();
         try
         {
+            if (_connectTask is not null) await _connectTask;
             await _socket.DisconnectAsync();
         }
         catch

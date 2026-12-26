@@ -22,6 +22,8 @@ public sealed class WebSocketClientService : IDisposable
         await DisconnectAsync();
 
         var socket = new ClientWebSocket();
+        socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(5);
+        socket.Options.KeepAliveTimeout = TimeSpan.FromSeconds(5);
         try
         {
             await socket.ConnectAsync(uri, cancellationToken);
@@ -83,8 +85,9 @@ public sealed class WebSocketClientService : IDisposable
         {
             try
             {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
                 await socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "client",
-                                        CancellationToken.None);
+                                        timeout.Token);
             }
             catch
             {
